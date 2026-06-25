@@ -1,10 +1,13 @@
 package com.example.data.remote
 
+import com.example.data.model.ExploreGroup
 import com.example.data.model.Group
 import com.example.data.model.GroupInvite
 import com.example.data.model.GroupMember
+import com.example.data.model.UserProfile
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -310,6 +313,135 @@ class GroupRepository {
 
             GroupWithMembers(group = group, topMembers = topMembers)
         }
+    }
+
+    // ── Search ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * Search groups by name (case-insensitive). Returns up to 20 results ordered by name.
+     */
+    suspend fun searchGroups(query: String): Result<List<Group>> = runCatching {
+        SupabaseClientProvider.client.postgrest["groups"]
+            .select {
+                filter {
+                    and {
+                        eq("visibility" to "public")
+                        ilike("name" to "%$query%")
+                    }
+                }
+                limit(20)
+                order("name" to Order.ASCENDING)
+            }
+            .decodeList<Group>()
+    }
+
+    /**
+     * Search user profiles by username (case-insensitive). Returns up to 20 results.
+     */
+    suspend fun searchProfiles(query: String): Result<List<UserProfile>> = runCatching {
+        SupabaseClientProvider.client.postgrest["profiles"]
+            .select {
+                filter {
+                    ilike("username" to "%$query%")
+                }
+                limit(20)
+                order("username" to Order.ASCENDING)
+            }
+            .decodeList<UserProfile>()
+    }
+
+    // ── Explore ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * Fetch explore groups from the v_explore_groups view, ordered by popularity_score DESC.
+     */
+    suspend fun fetchExploreGroups(): Result<List<ExploreGroup>> = runCatching {
+        SupabaseClientProvider.client.postgrest["v_explore_groups"]
+            .select {
+                order("popularity_score" to Order.DESCENDING)
+                limit(50)
+            }
+            .decodeList<ExploreGroup>()
+    }
+
+    // ── Auto Join ───────────────────────────────────────────────────────────────────
+
+    /**
+     * Auto-join a public group. Checks the group is public, inserts a member row,
+     * and increments the member_count.
+     */
+    suspend fun autoJoinPublicGroup(groupId: String): Result<Group> = runCatching {
+        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+            ?: throw Exception("User not authenticated")
+
+        // Verify the group is public
+        val group = SupabaseClientProvider.client.postgrest["groups"]
+            .select {
+                filter { eq("id" to groupId) }
+            }
+            .decodeSingle<Group>()
+
+        if (group.visibility != "public") {
+            throw Exception("This group is not public")
+        }
+
+        // Check if already a member
+        val existing = SupabaseClientProvider.client.postgrest["group_members"]
+            .select {
+                filter {
+                    and {
+                        eq("group_id" to groupId)
+                        eq("user_id" to userId)
+                    }
+                }
+            }
+            .decodeList<GroupMember>()
+
+        if (existing.isNotEmpty()) {
+            throw Exception("Already a member of this group")
+        }
+
+        // Insert member
+        val memberJson = buildJsonObject {
+            put("group_id", groupId)
+            put("user_id", userId)
+            put("role", "member")
+            put("status", "active")
+        }
+        SupabaseClientProvider.client.postgrest["group_members"].insert(memberJson)
+
+        // Increment member count
+        SupabaseClientProvider.client.postgrest["groups"].update({
+            buildJsonObject { put("member_count", group.memberCount + 1) }
+        }) {
+            filter { eq("id" to groupId) }
+        }
+
+        group.copy(memberCount = group.memberCount + 1)
+    }
+
+    // ── Cover Upload ───────────────────────────────────────────────────────────────
+
+    /**
+     * Upload a group cover image to Supabase Storage and update the group's cover_url.
+     */
+    suspend fun uploadGroupCover(groupId: String, imageBytes: ByteArray): Result<String> = runCatching {
+        val path = "groups/$groupId/cover.jpg"
+        SupabaseClientProvider.client.storage.from("covers")
+            .upload(path, imageBytes) {
+                upsert = true
+            }
+
+        val publicUrl = SupabaseClientProvider.client.storage.from("covers")
+            .publicUrl(path)
+
+        SupabaseClientProvider.client.postgrest["groups"].update(
+            buildJsonObject { put("cover_url", publicUrl) }
+        ) {
+            filter { eq("id" to groupId) }
+        }
+
+        publicUrl
     }
 
     data class GroupWithMembers(

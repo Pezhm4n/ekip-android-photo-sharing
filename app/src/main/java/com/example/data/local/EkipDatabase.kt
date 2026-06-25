@@ -10,6 +10,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import android.content.Context
+import kotlinx.coroutines.flow.Flow
 
 // ── Entities ────────────────────────────────────────────────────────────────
 
@@ -50,6 +51,23 @@ data class CachedPhoto(
     val likeCount: Int,
     val url: String?,
     val createdAt: String
+)
+
+@Entity(tableName = "cached_explore_groups")
+data class CachedExploreGroup(
+    @PrimaryKey val id: String,
+    val name: String,
+    val description: String,
+    val coverUrl: String?,
+    val visibility: String,
+    val memberCount: Int,
+    val photoCount: Int,
+    val ownerId: String,
+    val ownerDisplayName: String?,
+    val ownerAvatarUrl: String?,
+    val popularityScore: Double,
+    val createdAt: String,
+    val updatedAt: String
 )
 
 // ── DAOs ────────────────────────────────────────────────────────────────────
@@ -93,17 +111,30 @@ interface PhotoDao {
     suspend fun deleteByAlbumId(albumId: String)
 }
 
+@Dao
+interface ExploreGroupDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(groups: List<CachedExploreGroup>)
+
+    @Query("SELECT * FROM cached_explore_groups ORDER BY popularity_score DESC")
+    fun getAllFlow(): Flow<List<CachedExploreGroup>>
+
+    @Query("DELETE FROM cached_explore_groups")
+    suspend fun clearAll()
+}
+
 // ── Database ────────────────────────────────────────────────────────────────
 
 @Database(
-    entities = [CachedGroup::class, CachedAlbum::class, CachedPhoto::class],
-    version = 1,
+    entities = [CachedGroup::class, CachedAlbum::class, CachedPhoto::class, CachedExploreGroup::class],
+    version = 2,
     exportSchema = false
 )
 abstract class EkipDatabase : RoomDatabase() {
     abstract fun groupDao(): GroupDao
     abstract fun albumDao(): AlbumDao
     abstract fun photoDao(): PhotoDao
+    abstract fun exploreGroupDao(): ExploreGroupDao
 
     companion object {
         @Volatile

@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import com.example.data.model.Comment
 import com.example.data.model.Photo
+import com.example.data.model.PhotoWithCoordinates
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.FilterOperator
@@ -11,8 +12,11 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class PhotoRepository {
 
@@ -350,6 +354,43 @@ class PhotoRepository {
     suspend fun getPhotoVisibilityMembers(photoId: String): Result<List<String>> = runCatching {
         SupabaseClientProvider.client.postgrest["photo_visibility"].select { eq("photo_id", photoId) }
             .decodeList<Map<String, String>>().map { it["user_id"] ?: "" }
+    }
+
+    // ── Location ──────────────────────────────────────────────────────────────────────
+
+    /**
+     * Fetch all photos from an album that have embedded GPS coordinates in their edit_metadata.
+     * Parses editMetadata as JSON and extracts latitude/longitude.
+     * Returns an empty list (not an error) if no location photos are found.
+     */
+    suspend fun fetchPhotosWithLocation(albumId: String): Result<List<PhotoWithCoordinates>> = runCatching {
+        val allPhotos = SupabaseClientProvider.client.postgrest["photos"]
+            .select {
+                filter { eq("album_id" to albumId) }
+            }
+            .decodeList<Photo>()
+
+        allPhotos.mapNotNull { photo ->
+            val metadata = photo.editMetadata ?: return@mapNotNull null
+            val lat = metadata["latitude"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val lng = metadata["longitude"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+
+            PhotoWithCoordinates(
+                id = photo.id,
+                albumId = photo.albumId,
+                groupId = photo.groupId,
+                storagePath = photo.storagePath,
+                url = photo.url,
+                caption = photo.caption,
+                latitude = lat,
+                longitude = lng,
+                uploaderId = photo.uploaderId,
+                uploaderDisplayName = null,
+                uploaderAvatarUrl = null,
+                likeCount = photo.likeCount,
+                createdAt = photo.createdAt
+            )
+        }
     }
 
     @kotlinx.serialization.Serializable

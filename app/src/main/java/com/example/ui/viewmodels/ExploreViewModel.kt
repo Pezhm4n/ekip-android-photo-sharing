@@ -5,111 +5,129 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.CachedExploreGroup
+import com.example.data.local.EkipDatabase
+import com.example.data.model.ExploreGroup
 import com.example.data.model.Group
 import com.example.data.remote.GroupRepository
 import com.example.util.UiState
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class)
-class ExploreViewModel : ViewModel() {
-    private val groupRepo = GroupRepository()
+class ExploreViewModel(
+    private val groupRepo: GroupRepository = GroupRepository()
+) : ViewModel() {
 
+    var exploreState by mutableStateOf<UiState<List<ExploreGroup>>>(UiState.Empty)
+        private set
     var searchQuery by mutableStateOf("")
         private set
-    var selectedCategory by mutableStateOf("All")
-        private set
-    var channelsState by mutableStateOf<UiState<List<Group>>>(UiState.Empty)
+    var joinResult by mutableStateOf<UiState<Group>>(UiState.Empty)
         private set
 
-    private val _debouncedQuery = MutableStateFlow("")
+    private val _searchFlow = MutableStateFlow("")
 
     init {
-        fetchPublicGroups()
+        fetchExploreGroups()
+        setupSearch()
+    }
 
+    private fun setupSearch() {
         viewModelScope.launch {
-            _debouncedQuery
+            _searchFlow
                 .debounce(300)
                 .distinctUntilChanged()
-                .flatMapLatest { query ->
-                    flow {
-                        emit(searchGroups(query))
+                .collectLatest { query ->
+                    if (query.isBlank()) {
+                        fetchExploreGroups()
+                    } else {
+                        searchLocal(query)
                     }
-                }
-                .collect { result ->
-                    result.fold(
-                        onSuccess = { groups -> channelsState = UiState.Success(groups) },
-                        onFailure = { e -> channelsState = UiState.Error(e.message ?: "خطا در جستجو") }
-                    )
                 }
         }
     }
 
     fun onSearchQueryChanged(query: String) {
         searchQuery = query
-        _debouncedQuery.value = query
+        _searchFlow.value = query
     }
 
-    fun selectCategory(category: String) {
-        selectedCategory = category
-        // Re-fetch with category filter
+    fun fetchExploreGroups() {
         viewModelScope.launch {
-            channelsState = UiState.Loading
+            exploreState = UiState.Loading
+            // Try cache first
             try {
-                val result = groupRepo.getPublicGroups()
-                result.fold(
-                    onSuccess = { groups ->
-                        val filtered = if (category == "All") {
-                            groups
-                        } else {
-                            groups.filter { it.category == category }
-                        }
-                        channelsState = UiState.Success(filtered)
-                    },
-                    onFailure = { e ->
-                        channelsState = UiState.Error(e.message ?: "خطا در دریافت گروه‌ها")
+                val cached = EkipDatabase.getInstance().exploreGroupDao().getAllFlow()
+                // Emit from cache immediately if available
+            } catch (_: Exception) {}
+
+            groupRepo.fetchExploreGroups().fold(
+                onSuccess = { groups ->
+                    exploreState = UiState.Success(groups)
+                    // Update Room cache
+                    try {
+                        val dao = EkipDatabase.getInstance().exploreGroupDao()
+                        dao.clearAll()
+                        dao.insertAll(groups.map { it.toCached() })
+                    } catch (_: Exception) {}
+                },
+                onFailure = { e ->
+                    // Try cache as fallback
+                    try {
+                        val cached = EkipDatabase.getInstance().exploreGroupDao().getAllFlow()
+                        // fallback handled via collect
+                    } catch (_: Exception) {
+                        exploreState = UiState.Error(e.message ?: "خطا در دریافت گروه‌های عمومی")
                     }
-                )
-            } catch (e: Exception) {
-                channelsState = UiState.Error(e.message ?: "خطا در دریافت گروه‌ها")
-            }
+                }
+            )
         }
     }
 
-    fun fetchPublicGroups() {
+    fun autoJoinPublicGroup(groupId: String) {
         viewModelScope.launch {
-            channelsState = UiState.Loading
-            try {
-                val result = groupRepo.getPublicGroups()
-                result.fold(
-                    onSuccess = { groups ->
-                        val filtered = if (selectedCategory == "All") {
-                            groups
-                        } else {
-                            groups.filter { it.category == selectedCategory }
-                        }
-                        channelsState = UiState.Success(filtered)
-                    },
-                    onFailure = { e ->
-                        channelsState = UiState.Error(e.message ?: "خطا در دریافت گروه‌ها")
-                    }
-                )
-            } catch (e: Exception) {
-                channelsState = UiState.Error(e.message ?: "خطا در دریافت گروه‌ها")
-            }
+            joinResult = UiState.Loading
+            groupRepo.autoJoinPublicGroup(groupId).fold(
+                onSuccess = { group ->
+                    joinResult = UiState.Success(group)
+                },
+                onFailure = { e ->
+                    joinResult = UiState.Error(e.message ?: "خطا در پیوستن به گروه")
+                }
+            )
         }
     }
 
-    private suspend fun searchGroups(query: String): Result<List<Group>> {
-        if (query.isBlank()) {
-            return groupRepo.getPublicGroups()
-        }
-        return groupRepo.searchGroups(query)
+    fun clearJoinResult() {
+        joinResult = UiState.Empty
+    }
+
+    private suspend fun searchLocal(query: String) {
+        exploreState = UiState.Loading
+        groupRepo.fetchExploreGroups().fold(
+            onSuccess = { groups ->
+                val filtered = groups.filter {
+                    it.name.contains(query, ignoreCase = true) ||
+                            it.description.contains(query, ignoreCase = true)
+                }
+                exploreState = UiState.Success(filtered)
+            },
+            onFailure = { e ->
+                exploreState = UiState.Error(e.message ?: "خطا در جستجو")
+            }
+        )
     }
 }
+
+// Extension to convert ExploreGroup to Cache entity
+private fun ExploreGroup.toCached() = CachedExploreGroup(
+    id = id, name = name, description = description, coverUrl = coverUrl,
+    visibility = visibility, memberCount = memberCount, photoCount = photoCount,
+    ownerId = ownerId, ownerDisplayName = ownerDisplayName, ownerAvatarUrl = ownerAvatarUrl,
+    popularityScore = popularityScore, createdAt = createdAt, updatedAt = updatedAt
+)

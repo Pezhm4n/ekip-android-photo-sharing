@@ -3,6 +3,7 @@ package com.example.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 // ─── Profile ─────────────────────────────────────────────────────────────────
 
@@ -213,3 +214,74 @@ data class PhotoTag(
     @SerialName("tagged_by") val taggedBy: String,
     @SerialName("created_at") val createdAt: String
 )
+
+// ─── ExploreGroup ──────────────────────────────────────────────────────────
+
+@Serializable
+data class ExploreGroup(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val visibility: String = "public",
+    @SerialName("member_count") val memberCount: Int = 0,
+    @SerialName("photo_count") val photoCount: Int = 0,
+    @SerialName("owner_id") val ownerId: String = "",
+    @SerialName("owner_display_name") val ownerDisplayName: String? = null,
+    @SerialName("owner_avatar_url") val ownerAvatarUrl: String? = null,
+    @SerialName("popularity_score") val popularityScore: Double = 0.0,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = ""
+)
+
+// ─── PhotoWithCoordinates ──────────────────────────────────────────────────
+
+data class PhotoWithCoordinates(
+    val id: String,
+    val albumId: String,
+    val groupId: String,
+    val storagePath: String,
+    val url: String?,
+    val caption: String,
+    val latitude: Double,
+    val longitude: Double,
+    val uploaderId: String,
+    val uploaderDisplayName: String?,
+    val uploaderAvatarUrl: String?,
+    val likeCount: Int,
+    val createdAt: String
+)
+
+// ─── SearchResult ──────────────────────────────────────────────────────────
+
+sealed class SearchResult {
+    data class GroupResult(
+        val id: String,
+        val name: String,
+        val description: String,
+        val coverUrl: String?,
+        val memberCount: Int,
+        val visibility: String
+    ) : SearchResult()
+
+    data class ProfileResult(
+        val id: String,
+        val username: String,
+        val displayName: String,
+        val avatarUrl: String?,
+        val bio: String
+    ) : SearchResult()
+}
+
+// ─── Photo Extensions ──────────────────────────────────────────────────────
+
+/**
+ * Extract latitude/longitude from a photo's editMetadata JSONB field.
+ * Returns null if no metadata exists or coordinates are invalid.
+ */
+fun Photo.extractCoordinates(): Pair<Double, Double>? {
+    val meta = editMetadata ?: return null
+    val lat = meta["latitude"]?.jsonPrimitive?.doubleOrNull ?: return null
+    val lon = meta["longitude"]?.jsonPrimitive?.doubleOrNull ?: return null
+    return Pair(lat, lon)
+}
