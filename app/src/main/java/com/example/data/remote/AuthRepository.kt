@@ -18,7 +18,7 @@ import javax.inject.Singleton
 class AuthRepository @Inject constructor(
     private val sessionStore: SessionDataStore,
     private val context: Context,
-    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient
 ) {
 
     suspend fun signInWithEmail(email: String, password: String): Result<UserProfile> = runCatching {

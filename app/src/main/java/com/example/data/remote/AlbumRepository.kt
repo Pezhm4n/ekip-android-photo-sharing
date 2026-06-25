@@ -11,7 +11,7 @@ import javax.inject.Singleton
 
 @Singleton
 class AlbumRepository @Inject constructor(
-    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient
 ) {
 
     suspend fun createAlbum(

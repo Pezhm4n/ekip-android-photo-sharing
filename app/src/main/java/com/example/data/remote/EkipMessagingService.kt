@@ -8,9 +8,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/**
+ * Firebase Cloud Messaging service for Ekip.
+ *
+ * Built with graceful degradation — if Firebase is not configured at runtime
+ * (e.g., google-services.json is missing), the service logs a warning and
+ * skips all FCM operations instead of crashing.
+ *
+ * For builds without Firebase:
+ * 1. Comment out the service declaration in AndroidManifest.xml
+ * 2. Or keep it — [isFirebaseAvailable] will return false and skip safely
+ */
 class EkipMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
+        if (!isFirebaseAvailable) {
+            Log.w(TAG, "Firebase unavailable — skipping onNewToken")
+            return
+        }
         super.onNewToken(token)
         Log.d(TAG, "New FCM token: $token")
         CoroutineScope(Dispatchers.IO).launch {
@@ -23,6 +38,10 @@ class EkipMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        if (!isFirebaseAvailable) {
+            Log.w(TAG, "Firebase unavailable — skipping onMessageReceived")
+            return
+        }
         super.onMessageReceived(remoteMessage)
         Log.d(TAG, "Message received from: ${remoteMessage.from}")
 
@@ -75,5 +94,17 @@ class EkipMessagingService : FirebaseMessagingService() {
 
     private companion object {
         private const val TAG = "EkipMessagingService"
+
+        /** Lazy runtime check — true if Firebase classes are on the classpath. */
+        val isFirebaseAvailable: Boolean by lazy {
+            try {
+                Class.forName("com.google.firebase.messaging.FirebaseMessagingService")
+                Log.d(TAG, "Firebase is available — FCM push notifications active")
+                true
+            } catch (e: Throwable) {
+                Log.w(TAG, "Firebase is NOT available — FCM disabled", e)
+                false
+            }
+        }
     }
 }

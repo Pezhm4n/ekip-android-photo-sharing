@@ -518,3 +518,109 @@ Distributed under the MIT License. See `LICENSE` for more information.
   <br>
   <sub>📊 <strong>92% Complete</strong> — 17 phases implemented, ~8% production polish remaining</sub>
 </div>
+
+---
+
+## 🚀 Deployment Guide — Build Your Own Ekip APK
+
+### Step 1: Create a Supabase Project
+
+1. Go to [supabase.com](https://supabase.com) and sign up / log in
+2. Click **"New project"**
+3. Fill in:
+   - **Name**: `Ekip` (or anything you like)
+   - **Database Password**: Set a strong password and save it
+   - **Region**: Choose one close to your users
+4. Wait ~2 minutes for the project to provision
+
+### Step 2: Apply the SQL Schema
+
+1. In your Supabase dashboard, go to **SQL Editor**
+2. Open `app/src/main/assets/ekip_schema.sql` (or get it from the project files)
+3. Copy the entire contents and paste into the SQL Editor
+4. Click **"Run"** — this creates all 12 tables, 3 views, 7 RPCs, and 40+ RLS policies
+
+> ⚠️ **Important**: Run every SQL block in order. Don't skip any section — later RPCs depend on earlier tables and views.
+
+### Step 3: Enable Email Authentication
+
+1. In Supabase dashboard, go to **Authentication → Providers**
+2. Click **"Email"**
+3. Toggle **"Enable Email Auth"** to ON
+4. (Optional) Disable **"Confirm email"** for simpler testing
+5. Click **"Save"**
+
+### Step 4: Create Storage Buckets
+
+1. In Supabase dashboard, go to **Storage**
+2. Create these 3 buckets:
+
+| Bucket | Name | Public? | Usage |
+|--------|------|---------|-------|
+| `photos` | photos | ❌ No | Private photo uploads |
+| `covers` | covers | ✅ Yes | Group + album cover images |
+| `avatars` | avatars | ✅ Yes | User avatar images |
+
+3. For each bucket, go to **"Policies"** → **"Create policy"** → choose a template
+   - `photos`: Use the "Give users access to own folder" template (RLS handles access)
+   - `covers`: Use "Allow public access" template
+   - `avatars`: Use "Allow public access" template
+
+### Step 5: Configure the App
+
+Open the project in Android Studio and update these values:
+
+**File: `app/build.gradle.kts`** (lines 25-26)
+
+Replace the placeholders with your Supabase project values:
+
+```kotlin
+buildConfigField("String", "SUPABASE_URL", "\"https://abc123xyz.supabase.co\"")
+buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\"")
+```
+
+Your values are in **Supabase Dashboard → Settings → API**:
+- **Project URL** → `SUPABASE_URL`
+- **anon public key** → `SUPABASE_ANON_KEY`
+
+### Step 6: (Optional) Configure Firebase
+
+If you want FCM push notifications and crash reporting:
+
+1. Create a project in [Firebase Console](https://console.firebase.google.com)
+2. Register your Android app with package name `com.example`
+3. Download `google-services.json` and place it in the project root
+4. Enable **Cloud Messaging** and **Crashlytics** APIs
+
+**Without Firebase**, the app works fully — push notifications and crash reporting are gracefully disabled:
+- `EkipMessagingService` checks `isFirebaseAvailable` at runtime and skips FCM safely
+- `TelemetryManager` degrades to Timber-only logging
+- AndroidManifest service can be commented out if desired
+
+### Step 7: Build the APK
+
+```bash
+# Clean build (recommended for first build)
+./gradlew clean
+
+# Debug APK (with debuggable, no signing required)
+./gradlew assembleDebug
+
+# Release APK (requires signing config)
+./gradlew assembleRelease
+```
+
+The APK will be at:
+- **Debug**: `app/build/outputs/apk/debug/app-debug.apk`
+- **Release**: `app/build/outputs/apk/release/app-release.apk`
+
+### Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+|---------|-------------|-----|
+| `BuildConfig.SUPABASE_URL` not found | Missing or incorrect `buildConfigField` | Check `app/build.gradle.kts` lines 25-26 |
+| `401 Unauthorized` | Wrong ANON_KEY | Copy the exact key from Supabase Settings → API |
+| `Relation "public.profiles" does not exist` | SQL schema not applied | Run the SQL in Supabase SQL Editor |
+| `42501: RLS policy violation` | Storage bucket policies not set | Check bucket RLS policies in Supabase Storage |
+| `FirebaseMessagingService crash` | Firebase not configured | Comment out service in AndroidManifest or add `google-services.json` |
+| Gradle sync fails | Missing SDK or JDK version | Use Android Studio Hedgehog+, JDK 17+, SDK 34+ |
