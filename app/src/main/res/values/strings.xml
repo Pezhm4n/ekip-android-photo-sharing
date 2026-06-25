@@ -1,0 +1,225 @@
+<resources>
+    <string name="app_name">Ekip</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Preserve Memories,\nTogether.</string>
+    <string name="onboarding_subtitle">An intimate, high-fidelity photo journal designed for real-world groups and close circles.</string>
+    <string name="onboarding_button">Let\'s Begin</string>
+
+    <!-- Bottom Bar / Navigation -->
+    <string name="home">Home</string>
+    <string name="explore">Explore</string>
+    <string name="notifications">Notifications</string>
+    <string name="profile">Profile</string>
+
+    <!-- Home View -->
+    <string name="my_groups">My Groups</string>
+    <string name="search_placeholder">Search groups, albums...</string>
+    <string name="create_group_btn">Create Group</string>
+    <string name="create_group_desc">Create a shared space for your friends</string>
+    <string name="scan_qr">Scan Group QR</string>
+    <string name="scan_qr_desc">Join group instantly via camera scanner</string>
+    <string name="invite_friends">Invite Friends</string>
+    <string name="invite_friends_desc">Send invite links to your group</string>
+    <string name="upload_photos">Upload Photos</string>
+    <string name="upload_photos_desc">Share to an existing album</string>
+    <string name="cancel">Cancel</string>
+    <string name="empty_groups">No groups found.</string>
+
+    <!-- Group Interior -->
+    <string name="members">Members</string>
+    <string name="albums">Albums</string>
+    <string name="active_now">Active Now</string>
+    <string name="create_album">Create Album</string>
+    <string name="create_album_desc">Create a new shared photo folder</string>
+    <string name="enter_album_name">Enter album name...</string>
+    <string name="group_settings">Group Settings</string>
+    <string name="done">Done</string>
+
+    <!-- Group Settings -->
+    <string name="group_name">Group Name</string>
+    <string name="enter_group_name">Enter group name...</string>
+    <string name="privacy_title">Access &amp; Privacy</string>
+    <string name="public_access">Public Access</string>
+    <string name="public_access_desc">Anyone with link can join</string>
+    <string name="private_access_desc">Only approved members can join</string>
+    <string name="public_badge">PUBLIC</string>
+    <string name="private_badge">PRIVATE</string>
+    <string name="max_members">Maximum Member Limit</string>
+    <string name="max_spots">Max Spots Allowed</string>
+    <string name="danger_zone">Danger Zone</string>
+    <string name="danger_zone_desc">Deleting this group will permanently erase all shared photos, albums, and member histories. This action cannot be undone.</string>
+    <string name="delete_group">Permanently Delete Group</string>
+
+    <!-- Photo Detail -->
+    <string name="comments">Comments</string>
+    <string name="comments_title">Comments</string>
+    <string name="add_comment_placeholder">Add a comment...</string>
+    <string name="send_comment">Post</string>
+    <string name="collaborative_edit">Collaborative Edit</string>
+    <string name="collaborative_edit_desc">Sara &amp; Pezhman edited 2m ago</string>
+    <string name="view_versions">View Versions</string>
+
+    <!-- Photo Versions -->
+    <string name="version_history">Version History</string>
+    <string name="restore_version">Restore This Version</string>
+    <string name="original">Original</string>
+    <string name="cropped">Cropped View</string>
+    <string name="bw_filter">Black &amp; White Filter</string>
+    <string name="photo_versions_title">Photo Versions</string>
+    <string name="photo_versions_count">%1$d Versions</string>
+    <string name="photo_versions_desc">This is the original photo. All other versions are forks. The original can never be overwritten.</string>
+
+    <!-- Explore -->
+    <string name="featured_groups">Featured Groups</string>
+    <string name="join">Join</string>
+    <string name="joined">Joined</string>
+    <string name="explore_group_stats">%1$d members · %2$d photos</string>
+    <string name="explore_travel_iran">Travel Iran 2026</string>
+    <string name="explore_tehran_nights">Tehran Nights</string>
+    <string name="public_label">Public</string>
+    <string name="cat_all">All</string>
+    <string name="cat_travel">Travel</string>
+    <string name="cat_family">Family</string>
+    <string name="cat_events">Events</string>
+    <string name="cat_nature">Nature</string>
+
+    <!-- Profile -->
+    <string name="my_profile">My Profile</string>
+    <string name="edit_profile_details">Edit Profile Details</string>
+    <string name="logout_account">Logout Account</string>
+    <string name="system_settings">System Settings</string>
+    <string name="dark_theme">Dark Theme Mode</string>
+    <string name="active_language">Active Language</string>
+    <string name="on_label">ON</string>
+    <string name="off_label">OFF</string>
+    <string name="farsi">Farsi</string>
+    <string name="english">English</string>
+    <string name="edit_profile_title">Edit Profile</string>
+    <string name="enter_name">Enter name...</string>
+    <string name="enter_handle">Enter username...</string>
+    <string name="enter_bio">Enter bio...</string>
+    <string name="profile_display_name">Display Name</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_bio_en">Bio (English)</string>
+    <string name="profile_bio_fa">Bio (Persian)</string>
+    <string name="btn_save">Save</string>
+
+    <!-- Notifications -->
+    <string name="today">Today</string>
+    <string name="mark_read">Mark read</string>
+    <string name="new_count">new</string>
+    <string name="all_caught_up">All caught up</string>
+    <string name="notif_liked_photo">liked your photo in Kish 2026 ❤️</string>
+    <string name="notif_commented">commented: \"This is gorgeous!\" 💬</string>
+    <string name="notif_joined">joined the group 👥</string>
+    <string name="notif_unread_badge">%1$d new (Mark read)</string>
+
+    <!-- Upload / Members -->
+    <string name="select_album">Select Album</string>
+    <string name="choose_album_to_upload">Choose which album to publish to</string>
+    <string name="upload_confirm">Upload Photo</string>
+    <string name="select_group_members">Select Group Members</string>
+    <string name="select_group_members_desc">Add or remove circle contributors</string>
+    <string name="confirm_members">Confirm Circle</string>
+
+    <!-- Toasts / Interactive Dialog Strings -->
+    <string name="toast_invite_copied">Invite link copied! 🔗</string>
+    <string name="toast_sorting_changed">Sorting order changed</string>
+    <string name="toast_comment_posted">Comment posted!</string>
+    <string name="toast_joined_travel">Joined \'Travel Iran 2026\' 🎉</string>
+    <string name="toast_left_group">Left group</string>
+    <string name="toast_joined_tehran">Joined \'Tehran Nights\' 🎉</string>
+    <string name="toast_signout_simulated">Sign out simulated</string>
+    <string name="toast_group_public">Group is now public 🌐</string>
+    <string name="toast_group_private">Group is now private 🔒</string>
+    <string name="toast_group_deleted">Group deleted</string>
+    <string name="toast_group_created">Group created successfully! 🚀</string>
+    <string name="toast_joined_hikers_qr">Joined group \'Tehran Hikers\' via QR! 🎉</string>
+    <string name="toast_album_created">New album created 🎉</string>
+    <string name="toast_profile_updated">Profile updated ✨</string>
+    <string name="toast_invite_sent">Invitation sent ✉️</string>
+    <string name="qr_scanning">Scanning Group QR Code...</string>
+    <string name="qr_align_frame">Align the group\'s QR code within the frame</string>
+    <string name="qr_close_scanner">Close Scanner</string>
+    <string name="album_name_hint">Album Name (e.g. Kish 2026)</string>
+    <string name="btn_create">Create</string>
+    <string name="invite_friend_desc">Enter your friend\'s email address to send them a group invitation link.</string>
+    <string name="btn_send">Send</string>
+    <string name="members_count_format">%1$d / %2$d members</string>
+    <string name="albums_count_format">%1$d albums</string>
+    <string name="photos_count_date_format">%1$d photos · %2$s</string>
+    <string name="invite_link_title">Invite link</string>
+    <string name="btn_copy">Copy</string>
+    <string name="sort_action">Sort ↕</string>
+    <string name="grid_tab">Grid</string>
+    <string name="timeline_tab">Timeline</string>
+    <string name="map_tab">Map</string>
+    <string name="featured_badge">★ FEATURED</string>
+    <string name="timeline_today">Today · Jun 15</string>
+    <string name="timeline_yesterday">Yesterday · Jun 14</string>
+    <string name="timeline_last_week">Last Week · Jun 10</string>
+    <string name="map_pinned_desc">%1$d photos pinned on Kish Island Map</string>
+    <string name="pin_marjan_beach">Marjan Beach</string>
+    <string name="pin_greek_ship">Greek Ship</string>
+    <string name="pin_downtown">Downtown</string>
+    <string name="album_name_kish">Kish 2026</string>
+    <string name="creator_ali_karimi">Ali Karimi</string>
+    <string name="caption_sunset">Sunset at Kish beach was breathtaking tonight 🌅</string>
+    <string name="caption_date_loc">Jun 15 · 10:32 PM · Kish Island</string>
+    <string name="comments_count_format">%1$d Comments</string>
+    <string name="banner_edited_versions">Ali has 1 edited version of this photo. View versions →</string>
+    <string name="new_post_title">New Post</string>
+    <string name="btn_share">Share</string>
+    <string name="upload_photos_fraction_format">%1$d / %2$d photos</string>
+    <string name="visibility_label">Who can see this</string>
+    <string name="visibility_all_members">All group members</string>
+    <string name="caption_label">Caption</string>
+    <string name="btn_share_now">Share Now</string>
+    <string name="group_summer_squad">SUMMER SQUAD</string>
+    <string name="spots_remaining_format">%1$d spots remaining</string>
+    <string name="member_self">Pezhman (You)</string>
+    <string name="role_admin">Admin</string>
+    <string name="role_member">Member</string>
+    <string name="joined_date">Joined Jun 2025</string>
+    <string name="photos_label">Photos</string>
+    <string name="groups_label">Groups</string>
+    <string name="friends_label">Friends</string>
+    <string name="skip_label">Skip</string>
+    <string name="onboarding_badge">Private &amp; Secure</string>
+    <string name="max_groups_format">%1$d / 10 max</string>
+    <string name="new_group_label">New Group</string>
+    <string name="recent_activity_title">Recent Activity</string>
+    <string name="act_user_ali">Ali</string>
+    <string name="act_uploaded_format"> uploaded 3 photos in Kish 2026</string>
+    <string name="act_time_2h">2h ago</string>
+    <string name="act_user_sara">Sara</string>
+    <string name="act_commented_format"> commented on your photo</string>
+    <string name="act_time_5h">5h ago</string>
+    <string name="visibility_title">Who can see this?</string>
+    <string name="all_group_members_title">All group members</string>
+    <string name="all_group_members_desc">Everyone in current group</string>
+    <string name="select_members_title">Select members</string>
+    <string name="select_members_desc">Choose specific people</string>
+    <string name="only_me_title">Only me</string>
+    <string name="only_me_desc">Private · only you see this</string>
+    <string name="selected_count_format">%1$d selected</string>
+    <string name="select_all_btn">Select all</string>
+    <string name="done_selected_format">Done · %1$d selected</string>
+    <string name="quick_actions_title">What would you like to do?</string>
+    <string name="action_create_group">Create New Group 👥</string>
+    <string name="action_create_group_desc">Private or public · Max 100 members</string>
+    <string name="action_upload_photos">Upload Photos 📤</string>
+    <string name="action_upload_photos_desc">Share to an existing album</string>
+    <string name="action_scan_qr">Scan Group QR 📷</string>
+    <string name="action_scan_qr_desc">Join group instantly via camera scanner</string>
+    <string name="action_invite_friends">Invite Friends 🔗</string>
+    <string name="action_invite_friends_desc">Send invite links to your group</string>
+    <string name="edit_photo_title">Edit Photo</string>
+    <string name="edit_caption_permissions">Edit Caption &amp; Permissions</string>
+    <string name="owner_only_desc">Owner only</string>
+    <string name="sheet_collaborative_edit">Collaborative Edit / Crop</string>
+    <string name="sheet_collaborative_edit_desc">Saves as a NEW VERSION — original is untouched</string>
+    <string name="delete_photo_title">Delete Photo</string>
+    <string name="delete_photo_desc">Permanently removes photo</string>
+</resources>
