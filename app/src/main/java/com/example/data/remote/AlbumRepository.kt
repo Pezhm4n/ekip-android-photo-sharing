@@ -26,10 +26,11 @@ class AlbumRepository {
         }.decodeSingle<Album>()
     }
 
-    suspend fun getAlbums(groupId: String): Result<List<Album>> = runCatching {
+    suspend fun fetchAlbums(groupId: String): Result<List<Album>> = runCatching {
         SupabaseClientProvider.client.postgrest["v_album_with_cover"]
             .select {
                 filter { eq("group_id" to groupId) }
+                order("is_default" to Order.DESCENDING) // default albums first
                 order("created_at" to Order.DESCENDING)
             }
             .decodeList<Album>()

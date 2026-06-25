@@ -213,6 +213,55 @@ class GroupRepository {
             .decodeList<GroupInvite>()
     }
 
+    suspend fun fetchUserGroups(userId: String): Result<List<GroupWithMembers>> = runCatching {
+        // First get group IDs where user is active member
+        val memberships = SupabaseClientProvider.client.postgrest["group_members"].select {
+            filter {
+                and {
+                    eq("user_id" to userId)
+                    eq("status" to "active")
+                }
+            }
+        }.decodeList<GroupMember>()
+
+        if (memberships.isEmpty()) return@runCatching emptyList()
+
+        // Fetch full group details
+        val groupIds = memberships.map { it.groupId }
+        val groups = SupabaseClientProvider.client.postgrest["groups"].select {
+            filter { isIn("id" to groupIds) }
+        }.decodeList<Group>()
+
+        // For each group, fetch top 4 active members with avatar_url
+        groups.map { group ->
+            val topMembers = SupabaseClientProvider.client.postgrest["v_group_members_with_profiles"].select {
+                filter {
+                    and {
+                        eq("group_id" to group.id)
+                        eq("status" to "active")
+                    }
+                }
+                limit(4)
+            }.decodeList<GroupMemberWithProfile>()
+
+            GroupWithMembers(group = group, topMembers = topMembers)
+        }
+    }
+
+    data class GroupWithMembers(
+        val group: Group,
+        val topMembers: List<GroupMemberWithProfile>
+    )
+
+    @kotlinx.serialization.Serializable
+    data class GroupMemberWithProfile(
+        @kotlinx.serialization.SerialName("user_id") val userId: String,
+        @kotlinx.serialization.SerialName("display_name") val displayName: String,
+        @kotlinx.serialization.SerialName("username") val username: String,
+        @kotlinx.serialization.SerialName("avatar_url") val avatarUrl: String? = null,
+        @kotlinx.serialization.SerialName("avatar_letter") val avatarLetter: String = "?"
+    )
+
     @kotlinx.serialization.Serializable
     private data class JsonMember(
         @kotlinx.serialization.SerialName("group_id") val groupId: String
