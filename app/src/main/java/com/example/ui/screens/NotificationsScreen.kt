@@ -1,152 +1,233 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.EkipNotification
+import com.example.ui.components.EkipEmptyState
 import com.example.ui.theme.EkipTheme
-import com.example.localization.Strings
-import com.example.localization.localizedString
-import com.example.R
+import com.example.ui.viewmodels.NotificationsViewModel
+import com.example.util.UiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsView(
     isPersian: Boolean,
-    unreadCount: Int,
-    notificationsReadState: List<Boolean>,
-    onMarkAllAsRead: () -> Unit,
-    onNotificationClick: (Int) -> Unit
+    onBack: () -> Unit,
+    onNotificationClick: (entityType: String, entityId: String) -> Unit
 ) {
-    val notificationsMeta = listOf(
-        Triple("Ali", localizedString(R.string.notif_liked_photo, isPersian), "2m ago"),
-        Triple("Sara", localizedString(R.string.notif_commented, isPersian), "15m ago"),
-        Triple("Kamran", localizedString(R.string.notif_joined, isPersian), "1h ago")
-    )
+    val vm = remember { NotificationsViewModel() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = Strings.notifications.get(isPersian),
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = EkipTheme.colors.t1
-            )
-            
-            if (unreadCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(Color(0xFFFF3B30))
-                        .clickable { onMarkAllAsRead() }
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = localizedString(R.string.notif_unread_badge, isPersian, unreadCount),
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(EkipTheme.colors.background)
+    ) {
+        TopAppBar(
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (isPersian) "بازگشت" else "Back",
+                        tint = EkipTheme.colors.t1
                     )
                 }
-            } else {
+            },
+            title = {
+                Text(
+                    text = if (isPersian) "اعلان‌ها" else "Notifications",
+                    fontWeight = FontWeight.Bold,
+                    color = EkipTheme.colors.t1
+                )
+            },
+            actions = {
+                if (vm.unreadCount > 0) {
+                    IconButton(onClick = { vm.markAllAsRead() }) {
+                        Icon(
+                            imageVector = Icons.Filled.DoneAll,
+                            contentDescription = if (isPersian) "همه را خوانده شود" else "Mark all read",
+                            tint = EkipTheme.colors.primary
+                        )
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = EkipTheme.colors.background
+            )
+        )
+
+        when (val state = vm.notificationsState) {
+            is UiState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(EkipTheme.colors.bg2)
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = Strings.allCaughtUp.get(isPersian),
-                        color = EkipTheme.colors.t3,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    CircularProgressIndicator(color = EkipTheme.colors.primary)
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = Strings.today.get(isPersian),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = EkipTheme.colors.t3,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-        )
-        
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-        ) {
-            notificationsMeta.forEachIndexed { index, item ->
-                val isUnread = index < notificationsReadState.size && !notificationsReadState[index]
-                NotificationItemRow(
-                    senderName = item.first,
-                    text = item.second,
-                    time = item.third,
-                    isUnread = isUnread,
-                    onClick = { onNotificationClick(index) }
+
+            is UiState.Success -> {
+                val notifications = state.data
+                if (notifications.isEmpty()) {
+                    EkipEmptyState(
+                        emoji = "🔔",
+                        title = if (isPersian) "اعلانی وجود ندارد" else "No notifications",
+                        description = if (isPersian) "اعلان‌های جدید در اینجا نمایش داده می‌شوند" else "New notifications will appear here",
+                        isPersian = isPersian
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(notifications, key = { it.id }) { notification ->
+                            NotificationItem(
+                                notification = notification,
+                                isPersian = isPersian,
+                                onClick = {
+                                    vm.markAsRead(notification.id)
+                                    onNotificationClick(
+                                        notification.entityType,
+                                        notification.entityId
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            is UiState.Error -> {
+                EkipEmptyState(
+                    emoji = "⚠️",
+                    title = if (isPersian) "خطا" else "Error",
+                    description = state.message,
+                    isPersian = isPersian
                 )
             }
+
+            is UiState.Empty -> {}
         }
     }
 }
 
+private fun getNotificationEmoji(type: String): String {
+    return when (type) {
+        "like" -> "❤️"
+        "comment" -> "💬"
+        "photo_tag" -> "🏷️"
+        "group_join" -> "👋"
+        "join_request" -> "📩"
+        "photo_upload" -> "📸"
+        "version_created" -> "✏️"
+        else -> "🔔"
+    }
+}
+
 @Composable
-fun NotificationItemRow(senderName: String, text: String, time: String, isUnread: Boolean, onClick: () -> Unit) {
+private fun NotificationItem(
+    notification: EkipNotification,
+    isPersian: Boolean,
+    onClick: () -> Unit
+) {
+    val isRead = notification.readAt != null
+    val bgColor = if (isRead) {
+        EkipTheme.colors.background
+    } else {
+        EkipTheme.colors.primary.copy(alpha = 0.05f)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isUnread) EkipTheme.colors.fill.copy(alpha = 0.05f) else Color.Transparent)
-            .clickable { onClick() }
-            .padding(20.dp, 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // Type-specific icon
         Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFE5E5E5)),
+                .background(if (isRead) EkipTheme.colors.bg3 else EkipTheme.colors.primary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center
         ) {
-            Text(senderName.first().toString(), fontWeight = FontWeight.Bold, color = Color.Black)
+            Text(
+                text = getNotificationEmoji(notification.type),
+                fontSize = 20.sp
+            )
         }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = EkipTheme.colors.t1)) { append(senderName) }
-                    append(" ")
-                    append(text)
-                },
-                fontSize = 14.sp
+                text = notification.body.ifBlank { notification.type },
+                fontSize = 14.sp,
+                fontWeight = if (isRead) FontWeight.Normal else FontWeight.Medium,
+                color = if (isRead) EkipTheme.colors.t2 else EkipTheme.colors.t1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            Text(time, fontSize = 12.sp, color = EkipTheme.colors.t3, modifier = Modifier.padding(top = 3.dp))
+            // Timestamp
+            if (notification.createdAt != null) {
+                Text(
+                    text = notification.createdAt,
+                    fontSize = 11.sp,
+                    color = EkipTheme.colors.t3
+                )
+            }
         }
-        if (isUnread) {
+
+        // Unread dot
+        if (!isRead) {
             Box(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(EkipTheme.colors.fill)
+                    .background(EkipTheme.colors.primary)
             )
         }
     }

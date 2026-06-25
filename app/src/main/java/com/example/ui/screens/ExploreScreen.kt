@@ -1,157 +1,339 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.HifiImage
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.model.Group
+import com.example.ui.components.EkipEmptyState
+import com.example.ui.components.GroupCardSkeleton
+import com.example.ui.components.ProfileItem
+import com.example.ui.components.StackedAvatars
 import com.example.ui.theme.EkipTheme
-import com.example.localization.Strings
-import com.example.localization.localizedString
-import com.example.R
+import com.example.ui.viewmodels.ExploreViewModel
+import com.example.util.UiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreView(
     isPersian: Boolean,
-    joinedTravel: Boolean,
-    joinedTehran: Boolean,
-    travelMembers: Int,
-    tehranMembers: Int,
-    onJoinTravelClick: () -> Unit,
-    onJoinTehranClick: () -> Unit
+    onGroupClick: (String) -> Unit,
+    onBack: () -> Unit
 ) {
-    var selectedCategory by remember { mutableStateOf(0) }
-    val categories = listOf(
-        localizedString(R.string.cat_all, isPersian),
-        localizedString(R.string.cat_travel, isPersian),
-        localizedString(R.string.cat_family, isPersian),
-        localizedString(R.string.cat_events, isPersian),
-        localizedString(R.string.cat_nature, isPersian)
-    )
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text(
-            Strings.explore.get(isPersian),
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = EkipTheme.colors.t1,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
-        )
-        // Category scroll chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            categories.forEachIndexed { index, cat ->
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(if (selectedCategory == index) EkipTheme.colors.fill else EkipTheme.colors.bg2)
-                        .clickable { selectedCategory = index }
-                        .padding(horizontal = 16.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = cat,
-                        color = if (selectedCategory == index) EkipTheme.colors.fillText else EkipTheme.colors.t2,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+    val vm = remember { ExploreViewModel() }
+
+    val categories = if (isPersian) {
+        listOf("همه", "سفر", "غذا", "هنر", "موسیقی", "ورزش", "طبیعت")
+    } else {
+        listOf("All", "Travel", "Food", "Art", "Music", "Sports", "Nature")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(EkipTheme.colors.background)
+    ) {
+        TopAppBar(
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (isPersian) "بازگشت" else "Back",
+                        tint = EkipTheme.colors.t1
                     )
                 }
+            },
+            title = {
+                Text(
+                    text = if (isPersian) "اکتشاف" else "Explore",
+                    fontWeight = FontWeight.Bold,
+                    color = EkipTheme.colors.t1
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = EkipTheme.colors.background
+            )
+        )
+
+        // Search bar
+        OutlinedTextField(
+            value = vm.searchQuery,
+            onValueChange = { vm.onSearchQueryChanged(it) },
+            placeholder = {
+                Text(
+                    text = if (isPersian) "جستجوی گروه‌ها..." else "Search groups...",
+                    color = EkipTheme.colors.t3
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = EkipTheme.colors.t3
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = EkipTheme.colors.primary,
+                unfocusedBorderColor = EkipTheme.colors.bg3,
+                focusedContainerColor = EkipTheme.colors.surface,
+                unfocusedContainerColor = EkipTheme.colors.surface
+            ),
+            shape = RoundedCornerShape(12.dp),
+            singleLine = true
+        )
+
+        // Category chips
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(vertical = 4.dp)
+        ) {
+            itemsIndexed(categories) { index, category ->
+                val isSelected = when (isPersian) {
+                    true -> {
+                        when (index) {
+                            0 -> vm.selectedCategory == "All"
+                            1 -> vm.selectedCategory == "Travel"
+                            2 -> vm.selectedCategory == "Food"
+                            3 -> vm.selectedCategory == "Art"
+                            4 -> vm.selectedCategory == "Music"
+                            5 -> vm.selectedCategory == "Sports"
+                            6 -> vm.selectedCategory == "Nature"
+                            else -> false
+                        }
+                    }
+                    else -> vm.selectedCategory == category
+                }
+                val englishCategory = when (category) {
+                    "همه" -> "All"
+                    "سفر" -> "Travel"
+                    "غذا" -> "Food"
+                    "هنر" -> "Art"
+                    "موسیقی" -> "Music"
+                    "ورزش" -> "Sports"
+                    "طبیعت" -> "Nature"
+                    else -> category
+                }
+
+                AssistChip(
+                    onClick = { vm.selectCategory(englishCategory) },
+                    label = {
+                        Text(
+                            text = category,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = if (isSelected) {
+                            EkipTheme.colors.primary.copy(alpha = 0.15f)
+                        } else {
+                            EkipTheme.colors.surface
+                        },
+                        labelColor = if (isSelected) EkipTheme.colors.primary else EkipTheme.colors.t2
+                    ),
+                    shape = RoundedCornerShape(20.dp)
+                )
             }
         }
-        // Public Groups list
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                Strings.featuredGroups.get(isPersian),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = EkipTheme.colors.t1
-            )
-            
-            // First group: Travel Iran 2026
-            val statsTravel = localizedString(R.string.explore_group_stats, isPersian, travelMembers, 214)
-            FeaturedExploreCard(
-                isPersian = isPersian,
-                imgUrl = "https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=300",
-                title = localizedString(R.string.explore_travel_iran, isPersian),
-                stats = statsTravel,
-                isJoined = joinedTravel,
-                onJoinClick = onJoinTravelClick
-            )
-            
-            // Second group: Tehran Nights
-            val statsTehran = localizedString(R.string.explore_group_stats, isPersian, tehranMembers, 89)
-            FeaturedExploreCard(
-                isPersian = isPersian,
-                imgUrl = "https://images.unsplash.com/photo-1519501025264-65ba15a82390?w=300",
-                title = localizedString(R.string.explore_tehran_nights, isPersian),
-                stats = statsTehran,
-                isJoined = joinedTehran,
-                onJoinClick = onJoinTehranClick
-            )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        when (val channelsState = vm.channelsState) {
+            is UiState.Loading -> {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(4) {
+                        GroupCardSkeleton()
+                    }
+                }
+            }
+
+            is UiState.Success -> {
+                val groups = channelsState.data
+                if (groups.isEmpty()) {
+                    EkipEmptyState(
+                        emoji = "🔍",
+                        title = if (isPersian) "نتیجه‌ای یافت نشد" else "No results",
+                        description = if (isPersian) "گروهی با این مشخصات یافت نشد" else "No groups found matching your search",
+                        isPersian = isPersian
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(groups, key = { it.id }) { group ->
+                            ExploreGroupCard(
+                                group = group,
+                                isPersian = isPersian,
+                                onClick = { onGroupClick(group.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            is UiState.Error -> {
+                EkipEmptyState(
+                    emoji = "⚠️",
+                    title = if (isPersian) "خطا" else "Error",
+                    description = channelsState.message,
+                    isPersian = isPersian,
+                    ctaText = if (isPersian) "تلاش مجدد" else "Retry",
+                    onCtaClick = { vm.fetchPublicGroups() }
+                )
+            }
+
+            is UiState.Empty -> {
+                EkipEmptyState(
+                    emoji = "🌍",
+                    title = if (isPersian) "اکتشاف" else "Explore",
+                    description = if (isPersian) "گروه‌های عمومی را کاوش کنید" else "Discover public groups",
+                    isPersian = isPersian
+                )
+            }
         }
     }
 }
 
 @Composable
-fun FeaturedExploreCard(
+private fun ExploreGroupCard(
+    group: Group,
     isPersian: Boolean,
-    imgUrl: String,
-    title: String,
-    stats: String,
-    isJoined: Boolean,
-    onJoinClick: () -> Unit
+    onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = EkipTheme.colors.card),
-        border = BorderStroke(1.dp, EkipTheme.colors.sep)
+        colors = CardDefaults.cardColors(containerColor = EkipTheme.colors.surface)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HifiImage(imgUrl, Modifier.size(80.dp).clip(RoundedCornerShape(12.dp)))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = EkipTheme.colors.t1)
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(modifier = Modifier.clip(RoundedCornerShape(100.dp)).background(Color(0x1A34C759)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(localizedString(R.string.public_label, isPersian), color = Color(0xFF34C759), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(stats, fontSize = 12.sp, color = EkipTheme.colors.t3)
-            }
-            Button(
-                onClick = onJoinClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isJoined) EkipTheme.colors.bg3 else EkipTheme.colors.fill
-                ),
-                shape = RoundedCornerShape(100.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(34.dp)
+            // Group thumbnail
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(EkipTheme.colors.bg3),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isJoined) {
-                        Strings.joined.get(isPersian)
-                    } else {
-                        Strings.join.get(isPersian)
-                    },
-                    color = if (isJoined) EkipTheme.colors.t1 else EkipTheme.colors.fillText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    text = group.name.take(2).uppercase(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = EkipTheme.colors.t3
                 )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.name,
+                    fontWeight = FontWeight.Bold,
+                    color = EkipTheme.colors.t1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 15.sp
+                )
+                if (group.description.isNotBlank()) {
+                    Text(
+                        text = group.description,
+                        fontSize = 12.sp,
+                        color = EkipTheme.colors.t3,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = EkipTheme.colors.t3,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${group.memberCount} ${if (isPersian) "عضو" else "members"}",
+                        fontSize = 11.sp,
+                        color = EkipTheme.colors.t3
+                    )
+                    if (group.category.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(EkipTheme.colors.primary.copy(alpha = 0.1f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = group.category,
+                                fontSize = 10.sp,
+                                color = EkipTheme.colors.primary
+                            )
+                        }
+                    }
+                }
             }
         }
     }

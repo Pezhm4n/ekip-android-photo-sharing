@@ -1,300 +1,258 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.CustomTopBar
-import com.example.ui.components.HifiImage
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.ui.components.EkipEmptyState
 import com.example.ui.theme.EkipTheme
-import com.example.localization.localizedString
-import com.example.R
+import com.example.ui.viewmodels.AlbumViewModel
+import com.example.ui.viewmodels.SortOrder
+import com.example.util.UiState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import android.graphics.drawable.ColorDrawable
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumGridView(
-    isPersian: Boolean,
+    albumId: String,
     albumName: String,
-    photoUrls: List<String>,
-    isSortedLatest: Boolean,
-    onSortToggle: () -> Unit,
+    isPersian: Boolean,
     onBack: () -> Unit,
-    onPhotoClick: () -> Unit
+    onPhotoClick: (String) -> Unit
 ) {
-    var selectedSeg by remember { mutableStateOf(0) } // 0: Grid, 1: Timeline, 2: Map
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Styled Custom header
-        CustomTopBar(
-            title = albumName,
-            actionText = localizedString(R.string.sort_action, isPersian),
-            onBack = onBack,
-            onActionClick = onSortToggle
+    val vm: AlbumViewModel = viewModel()
+    val gridState = rememberLazyGridState()
+
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= gridState.layoutInfo.totalItemsCount - 3
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore && !vm.isLoadingMore) {
+            vm.loadMore()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(EkipTheme.colors.background)
+    ) {
+        TopAppBar(
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (isPersian) "بازگشت" else "Back",
+                        tint = EkipTheme.colors.t1
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = albumName,
+                    fontWeight = FontWeight.Bold,
+                    color = EkipTheme.colors.t1
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = EkipTheme.colors.background
+            )
         )
-        // Custom segmented control
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp, 12.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(EkipTheme.colors.bg2)
-                .padding(3.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val tabs = listOf(
-                localizedString(R.string.grid_tab, isPersian),
-                localizedString(R.string.timeline_tab, isPersian),
-                localizedString(R.string.map_tab, isPersian)
+            FilterChip(
+                selected = vm.sortOrder == SortOrder.NEWEST,
+                onClick = { vm.setSortOrder(SortOrder.NEWEST) },
+                label = {
+                    Text(
+                        text = if (isPersian) "جدیدترین" else "Newest",
+                        fontSize = 12.sp
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EkipTheme.colors.primary.copy(alpha = 0.15f),
+                    selectedLabelColor = EkipTheme.colors.primary
+                )
             )
-            tabs.forEachIndexed { index, label ->
+            FilterChip(
+                selected = vm.sortOrder == SortOrder.OLDEST,
+                onClick = { vm.setSortOrder(SortOrder.OLDEST) },
+                label = {
+                    Text(
+                        text = if (isPersian) "قدیمی‌ترین" else "Oldest",
+                        fontSize = 12.sp
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EkipTheme.colors.primary.copy(alpha = 0.15f),
+                    selectedLabelColor = EkipTheme.colors.primary
+                )
+            )
+        }
+
+        when (val photosState = vm.photosState) {
+            is UiState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (selectedSeg == index) EkipTheme.colors.card else Color.Transparent)
-                        .clickable { selectedSeg = index }
-                        .padding(vertical = 9.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        label,
-                        color = if (selectedSeg == index) EkipTheme.colors.t1 else EkipTheme.colors.t2,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
+                    CircularProgressIndicator(color = EkipTheme.colors.primary)
                 }
             }
-        }
 
-        Box(modifier = Modifier.weight(1f)) {
-            when (selectedSeg) {
-                0 -> {
-                    // GRID MODE
-                    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        // Featured Row with first photo if available
-                        if (photoUrls.isNotEmpty()) {
-                            Row(modifier = Modifier.fillMaxWidth().height(175.dp).padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Box(modifier = Modifier.weight(2f).clickable { onPhotoClick() }) {
-                                    HifiImage(photoUrls.first(), Modifier.fillMaxSize())
+            is UiState.Success -> {
+                val photos = photosState.data
+                if (photos.isEmpty()) {
+                    EkipEmptyState(
+                        emoji = "🖼️",
+                        title = if (isPersian) "عکسی وجود ندارد" else "No photos yet",
+                        description = if (isPersian) "اولین عکس را آپلود کنید" else "Upload the first photo",
+                        isPersian = isPersian
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        state = gridState,
+                        contentPadding = PaddingValues(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(photos, key = { it.id }) { photo ->
+                            val context = LocalContext.current
+                            Box(
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(EkipTheme.colors.bg3)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = { onPhotoClick(photo.id) }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(photo.storagePath)
+                                        .crossfade(300)
+                                        .placeholder(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                                        .error(ColorDrawable(android.graphics.Color.LTGRAY))
+                                        .build(),
+                                    contentDescription = photo.caption ?: if (isPersian) "عکس" else "Photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                // Version count badge — shown when photo has multiple versions (activeVersionId set)
+                                if (photo.activeVersionId != null) {
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(8.dp)
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(Color.Black.copy(alpha = 0.45f))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .background(EkipTheme.colors.t1.copy(alpha = 0.7f))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
                                     ) {
-                                        Text(localizedString(R.string.featured_badge, isPersian), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val top2 = photoUrls.drop(1).take(2)
-                                    if (top2.isNotEmpty()) {
-                                        HifiImage(top2[0], Modifier.weight(1f).clickable { onPhotoClick() })
-                                    } else {
-                                        Box(modifier = Modifier.weight(1f).background(EkipTheme.colors.bg3))
-                                    }
-                                    if (top2.size > 1) {
-                                        HifiImage(top2[1], Modifier.weight(1f).clickable { onPhotoClick() })
-                                    } else {
-                                        Box(modifier = Modifier.weight(1f).background(EkipTheme.colors.bg3))
-                                    }
-                                }
-                            }
-                        }
-                        // Remaining photos in 3-column Grid
-                        val gridPhotos = if (photoUrls.size > 3) photoUrls.drop(3) else photoUrls
-                        ChunkedGrid(gridPhotos, onPhotoClick)
-                    }
-                }
-                1 -> {
-                    // TIMELINE MODE
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    ) {
-                        val groupedTimeline = listOf(
-                            Pair(localizedString(R.string.timeline_today, isPersian), photoUrls.take(3)),
-                            Pair(localizedString(R.string.timeline_yesterday, isPersian), photoUrls.drop(3).take(3)),
-                            Pair(localizedString(R.string.timeline_last_week, isPersian), photoUrls.drop(6))
-                        )
-
-                        groupedTimeline.forEachIndexed { groupIndex, (dateStr, photos) ->
-                            if (photos.isNotEmpty()) {
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    // Timeline vertical bar indicator column
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.width(32.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(EkipTheme.colors.fill)
-                                                .border(2.dp, EkipTheme.colors.card, CircleShape)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .width(2.dp)
-                                                .height(130.dp)
-                                                .background(EkipTheme.colors.t4)
-                                        )
-                                    }
-
-                                    // Content Column
-                                    Column(modifier = Modifier.weight(1f).padding(bottom = 20.dp)) {
                                         Text(
-                                            text = dateStr,
+                                            text = "v2",
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = EkipTheme.colors.t1,
-                                            modifier = Modifier.padding(bottom = 8.dp)
+                                            color = EkipTheme.colors.background
                                         )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth().height(80.dp)
-                                        ) {
-                                            photos.forEach { url ->
-                                                Card(
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .fillMaxHeight()
-                                                        .clickable { onPhotoClick() }
-                                                ) {
-                                                    HifiImage(url, Modifier.fillMaxSize())
-                                                }
-                                            }
-                                            if (photos.size < 3) {
-                                                Spacer(modifier = Modifier.weight((3 - photos.size).toFloat()))
-                                            }
-                                        }
                                     }
+                                }
+                            }
+                        }
+
+                        if (vm.isLoadingMore) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = EkipTheme.colors.primary,
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                2 -> {
-                    // MAP MODE
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        HifiImage(
-                            url = "https://images.unsplash.com/photo-1524661135-423995f22d0b?w=800",
-                            modifier = Modifier.fillMaxSize(),
-                            opacity = 0.85f
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(14.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.Black.copy(alpha = 0.72f))
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                String.format(localizedString(R.string.map_pinned_desc, isPersian), 3),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        // Map Pins
-                        MapPhotoPin(
-                            url = photoUrls.firstOrNull() ?: "",
-                            offsetY = (-100).dp,
-                            offsetX = (-50).dp,
-                            label = localizedString(R.string.pin_marjan_beach, isPersian),
-                            onClick = onPhotoClick
-                        )
-
-                        MapPhotoPin(
-                            url = photoUrls.getOrNull(1) ?: "",
-                            offsetY = 50.dp,
-                            offsetX = 80.dp,
-                            label = localizedString(R.string.pin_greek_ship, isPersian),
-                            onClick = onPhotoClick
-                        )
-
-                        MapPhotoPin(
-                            url = photoUrls.getOrNull(2) ?: "",
-                            offsetY = 120.dp,
-                            offsetX = (-90).dp,
-                            label = localizedString(R.string.pin_downtown, isPersian),
-                            onClick = onPhotoClick
-                        )
-                    }
-                }
             }
-        }
-    }
-}
 
-@Composable
-fun MapPhotoPin(url: String, offsetY: Dp, offsetX: Dp, label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .offset(x = offsetX, y = offsetY),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.clickable { onClick() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF34C759).copy(alpha = 0.35f))
+            is UiState.Error -> {
+                EkipEmptyState(
+                    emoji = "⚠️",
+                    title = if (isPersian) "خطا" else "Error",
+                    description = photosState.message,
+                    isPersian = isPersian
                 )
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, Color.White, CircleShape)
-                ) {
-                    HifiImage(url, Modifier.fillMaxSize())
-                }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-            }
+
+            is UiState.Empty -> {}
         }
     }
 }
 
-@Composable
-fun ChunkedGrid(photos: List<String>, onPhotoClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        photos.chunked(3).forEach { rowPhotos ->
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().aspectRatio(3f)) {
-                rowPhotos.forEach { url ->
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable { onPhotoClick() }) {
-                        HifiImage(url, Modifier.fillMaxSize())
-                    }
-                }
-                if (rowPhotos.size < 3) {
-                    Spacer(modifier = Modifier.weight((3 - rowPhotos.size).toFloat()))
-                }
-            }
-        }
-    }
-}
+// Note: ImageRequest is from coil library; placeholder/error use simple ColorDrawable fallbacks
+private val placeholderColor = EkipTheme.colors.bg3
+private val errorColor = EkipTheme.colors.error

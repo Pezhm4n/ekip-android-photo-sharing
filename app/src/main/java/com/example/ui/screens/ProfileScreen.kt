@@ -1,25 +1,52 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.GTranslate
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.EkipTheme
-import com.example.localization.Strings
-import com.example.localization.localizedString
-import com.example.R
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileView(
     isPersian: Boolean,
@@ -27,232 +54,263 @@ fun ProfileView(
     userHandle: String,
     userBio: String,
     userBioFa: String,
-    isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit,
-    onToggleLanguage: () -> Unit,
-    onEditProfileClick: () -> Unit,
-    onLogoutClick: () -> Unit
+    isDarkTheme: Boolean = false,
+    onToggleTheme: (Boolean) -> Unit = {},
+    onToggleLanguage: () -> Unit = {},
+    onEditProfileClick: () -> Unit = {},
+    onLogoutClick: () -> Unit = {},
+    onBack: (() -> Unit)? = null
 ) {
+    val bio = if (isPersian) userBioFa else userBio
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .background(EkipTheme.colors.background)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        TopAppBar(
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (isPersian) "بازگشت" else "Back",
+                            tint = EkipTheme.colors.t1
+                        )
+                    }
+                }
+            },
+            title = {},
+            actions = {
+                IconButton(onClick = onEditProfileClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = if (isPersian) "ویرایش پروفایل" else "Edit Profile",
+                        tint = EkipTheme.colors.t1
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = EkipTheme.colors.background
+            )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Avatar
+            Box(
+                modifier = Modifier
+                    .size(86.dp)
+                    .clip(CircleShape)
+                    .background(EkipTheme.colors.bg3)
+                    .border(2.dp, EkipTheme.colors.sep, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                val letter = userName.firstOrNull()?.toString() ?: "P"
+                Text(
+                    text = letter,
+                    color = EkipTheme.colors.t1,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Text(
-                text = Strings.myProfile.get(isPersian),
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold,
+                text = userName,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = EkipTheme.colors.t1
             )
-            // Edit Profile Button Icon
-            IconButton(onClick = onEditProfileClick) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit Profile",
-                    tint = EkipTheme.colors.fill
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
 
-        // Large Premium User Avatar
-        Box(
-            modifier = Modifier
-                .size(86.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFE0D4C8))
-                .border(2.dp, EkipTheme.colors.sep, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            val letter = userName.firstOrNull()?.toString() ?: "P"
             Text(
-                text = letter,
-                color = Color(0xFF8A6A5A),
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Black
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Dynamic Name and Handle
-        Text(
-            text = userName,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Black,
-            color = EkipTheme.colors.t1
-        )
-        Text(
-            text = userHandle,
-            fontSize = 14.sp,
-            color = EkipTheme.colors.t3
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Dynamic Bio
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(EkipTheme.colors.bg2)
-                .padding(12.dp)
-        ) {
-            Text(
-                text = if (isPersian) userBioFa else userBio,
-                fontSize = 13.sp,
-                color = EkipTheme.colors.t2,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Stats Card Layout
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(EkipTheme.colors.card)
-                .border(1.dp, EkipTheme.colors.sep, RoundedCornerShape(16.dp))
-                .padding(vertical = 14.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("148", fontSize = 22.sp, fontWeight = FontWeight.Black, color = EkipTheme.colors.t1)
-                Text(localizedString(R.string.photos_label, isPersian), fontSize = 11.sp, color = EkipTheme.colors.t3)
-            }
-            Box(modifier = Modifier.width(1.dp).height(36.dp).background(EkipTheme.colors.sep))
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("3", fontSize = 22.sp, fontWeight = FontWeight.Black, color = EkipTheme.colors.t1)
-                Text(localizedString(R.string.groups_label, isPersian), fontSize = 11.sp, color = EkipTheme.colors.t3)
-            }
-            Box(modifier = Modifier.width(1.dp).height(36.dp).background(EkipTheme.colors.sep))
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("7", fontSize = 22.sp, fontWeight = FontWeight.Black, color = EkipTheme.colors.t1)
-                Text(localizedString(R.string.friends_label, isPersian), fontSize = 11.sp, color = EkipTheme.colors.t3)
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Settings Header
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-            Text(
-                text = Strings.systemSettings.get(isPersian),
+                text = userHandle,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
                 color = EkipTheme.colors.t3
             )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
 
-        // Setting Item: Theme Switch
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(EkipTheme.colors.card)
-                .border(1.dp, EkipTheme.colors.sep, RoundedCornerShape(12.dp))
-                .clickable { onToggleTheme() }
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("🌓", fontSize = 16.sp)
+            if (bio.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = Strings.darkTheme.get(isPersian),
-                    fontWeight = FontWeight.Bold,
+                    text = bio,
                     fontSize = 14.sp,
-                    color = EkipTheme.colors.t1
+                    color = EkipTheme.colors.t2,
+                    modifier = Modifier.padding(horizontal = 32.dp)
                 )
             }
-            // Styled custom indicator pill
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(if (isDarkTheme) EkipTheme.colors.fill else EkipTheme.colors.bg2)
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Settings Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = EkipTheme.colors.surface)
             ) {
-                Text(
-                    text = if (isDarkTheme) Strings.on.get(isPersian) else Strings.off.get(isPersian),
-                    color = if (isDarkTheme) EkipTheme.colors.fillText else EkipTheme.colors.t2,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
+                Column(modifier = Modifier.padding(8.dp)) {
+                    // Dark Theme Toggle
+                    ProfileSettingRow(
+                        icon = { 
+                            Icon(
+                                imageVector = Icons.Filled.DarkMode,
+                                contentDescription = null,
+                                tint = EkipTheme.colors.primary
+                            )
+                        },
+                        title = if (isPersian) "حالت تاریک" else "Dark Theme",
+                        trailing = {
+                            Switch(
+                                checked = isDarkTheme,
+                                onCheckedChange = onToggleTheme,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = EkipTheme.colors.onPrimary,
+                                    checkedTrackColor = EkipTheme.colors.primary,
+                                    uncheckedThumbColor = EkipTheme.colors.t3,
+                                    uncheckedTrackColor = EkipTheme.colors.bg3
+                                )
+                            )
+                        },
+                        contentDescription = if (isPersian) "تغییر حالت تاریک" else "Toggle dark theme"
+                    )
 
-        // Setting Item: Language Toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(EkipTheme.colors.card)
-                .border(1.dp, EkipTheme.colors.sep, RoundedCornerShape(12.dp))
-                .clickable { onToggleLanguage() }
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("🌐", fontSize = 16.sp)
-                Text(
-                    text = Strings.activeLanguage.get(isPersian),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = EkipTheme.colors.t1
-                )
+                    EkipTheme.colors.sep.let { sep ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(0.5.dp)
+                                .background(sep)
+                        )
+                    }
+
+                    // Language Toggle
+                    ProfileSettingRow(
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.GTranslate,
+                                contentDescription = null,
+                                tint = EkipTheme.colors.primary
+                            )
+                        },
+                        title = if (isPersian) "تغییر زبان" else "Language",
+                        subtitle = if (isPersian) "فارسی" else "English",
+                        trailing = {
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = EkipTheme.colors.t3
+                            )
+                        },
+                        onClick = onToggleLanguage,
+                        contentDescription = if (isPersian) "تغییر زبان" else "Toggle language"
+                    )
+                }
             }
-            Box(
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Logout Button
+            Card(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(Color.Black)
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onLogoutClick
+                    ),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = EkipTheme.colors.surface)
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(EkipTheme.colors.error.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Logout,
+                            contentDescription = if (isPersian) "خروج" else "Logout",
+                            tint = EkipTheme.colors.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = if (isPersian) "خروج از حساب" else "Log Out",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = EkipTheme.colors.error
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfileSettingRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String? = null,
+    trailing: @Composable (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    contentDescription: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else Modifier
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        icon()
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = EkipTheme.colors.t1
+            )
+            if (subtitle != null) {
                 Text(
-                    text = localizedString(if (isPersian) R.string.farsi else R.string.english, isPersian),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = EkipTheme.colors.t3
                 )
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
 
-        // Quick Actions Section
-        Button(
-            onClick = onEditProfileClick,
-            colors = ButtonDefaults.buttonColors(containerColor = EkipTheme.colors.fill),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            Text(
-                text = Strings.editProfileDetails.get(isPersian),
-                color = EkipTheme.colors.fillText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailing()
         }
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedButton(
-            onClick = onLogoutClick,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            border = BorderStroke(1.dp, Color(0xFFFF3B30))
-        ) {
-            Text(
-                text = Strings.logoutAccount.get(isPersian),
-                color = Color(0xFFFF3B30),
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-        }
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
