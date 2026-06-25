@@ -102,6 +102,22 @@ class ProfileViewModel : ViewModel() {
     fun changeUsername(newUsername: String) {
         viewModelScope.launch {
             try {
+                val currentProfile = (profileState as? UiState.Success)?.data ?: return@launch
+
+                // Client-side cooldown check: 30 days from usernameChangedAt
+                val remainingDays = getUsernameCooldownDays(currentProfile.usernameChangedAt)
+                if (remainingDays > 0) {
+                    val msg = if (remainingDays == 1) {
+                        if (true) "شما می‌توانید ۱ روز دیگر نام کاربری خود را تغییر دهید"
+                        else "You can change your username in 1 day"
+                    } else {
+                        if (true) "شما می‌توانید $remainingDays روز دیگر نام کاربری خود را تغییر دهید"
+                        else "You can change your username in $remainingDays days"
+                    }
+                    _events.send(UiEvent.ShowSnackbar(msg))
+                    return@launch
+                }
+
                 val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
                 val result = profileRepo.changeUsername(userId, newUsername)
                 result.fold(
@@ -176,6 +192,24 @@ class ProfileViewModel : ViewModel() {
             }
         } catch (_: Exception) {
             remainingCooldown = ""
+        }
+    }
+
+    /**
+     * Returns the number of days remaining in the 30-day username cooldown.
+     * Returns 0 if no cooldown is active (never changed or past 30 days).
+     */
+    fun getUsernameCooldownDays(usernameChangedAt: String?): Int {
+        if (usernameChangedAt == null) return 0
+        return try {
+            val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            val changeDate = formatter.parse(usernameChangedAt) ?: return 0
+            val now = java.util.Date()
+            val diff = now.time - changeDate.time
+            val daysSince = java.util.concurrent.TimeUnit.MILLISECONDS.toDays(diff)
+            (30 - daysSince).toInt().coerceAtLeast(0)
+        } catch (_: Exception) {
+            0
         }
     }
 

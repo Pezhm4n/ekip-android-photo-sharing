@@ -3,6 +3,14 @@ package com.example.data.remote
 import com.example.data.model.EkipNotification
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.FilterOperator
+import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.realtime.RealtimePostgresChangeAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -14,8 +22,8 @@ class NotificationRepository {
     suspend fun getNotifications(userId: String): Result<List<EkipNotification>> = runCatching {
         SupabaseClientProvider.client.postgrest["notifications"]
             .select {
-                filter { eq("user_id" to userId) }
-                order("created_at" to Order.DESCENDING)
+                eq("recipient_id", userId)
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             }
             .decodeList<EkipNotification>()
     }
@@ -29,7 +37,7 @@ class NotificationRepository {
             buildJsonObject {
                 put("p_user_id", userId)
             }
-        ).decodeSingle<Int>()
+        ).decode<Int>()
     }
 
     /**
@@ -41,7 +49,7 @@ class NotificationRepository {
                 put("read_at", "now()")
             }
         ) {
-            filter { eq("id" to notificationId) }
+            eq("id", notificationId)
         }
     }
 
@@ -54,8 +62,52 @@ class NotificationRepository {
                 put("read_at", "now()")
             }
         ) {
-            filter { eq("user_id" to userId) }
-            filter { isNull("read_at") }
+            eq("recipient_id", userId)
+            isNull("read_at")
+        }
+    }
+
+    /**
+     * Real-time stream of notifications using Supabase Realtime.
+     * Emits existing notifications immediately, then listens for new inserts
+     * and re-fetches the full list on each change.
+     */
+    fun observeNotifications(userId: String): Flow<List<EkipNotification>> = callbackFlow {
+        // 1. Emit existing notifications first
+        val existing = SupabaseClientProvider.client.postgrest["notifications"]
+            .select {
+                eq("recipient_id", userId)
+                order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                limit(50)
+            }
+            .decodeList<EkipNotification>()
+        send(existing)
+
+        // 2. Open Realtime channel for new inserts
+        val channel = SupabaseClientProvider.client.realtime.createChannel("notifications:$userId")
+
+        channel.postgresChangeFlow<RealtimePostgresChangeAction>(
+            schema = "public",
+            table = "notifications"
+        ) {
+            filter("recipient_id", FilterOperator.EQ, userId)
+        }.collect { action ->
+            if (action is RealtimePostgresChangeAction.Insert) {
+                // Re-fetch full list on new notification
+                val updated = SupabaseClientProvider.client.postgrest["notifications"]
+                    .select {
+                        eq("recipient_id", userId)
+                        order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                        limit(50)
+                    }
+                    .decodeList<EkipNotification>()
+                send(updated)
+            }
+        }
+
+        // 3. Cleanup on cancellation
+        awaitClose {
+            SupabaseClientProvider.client.realtime.closeChannel("notifications:$userId")
         }
     }
 }

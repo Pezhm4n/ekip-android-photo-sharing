@@ -213,6 +213,50 @@ class GroupRepository {
             .decodeList<GroupInvite>()
     }
 
+    /**
+     * Join a group via an invite token.
+     * Calls the RPC join_via_invite which validates the token and adds the user.
+     * Handles expired tokens, max uses, and RLS violations.
+     */
+    suspend fun joinViaInvite(token: String): Result<Group> = runCatching {
+        val response = SupabaseClientProvider.client.postgrest.rpc(
+            "join_via_invite",
+            buildJsonObject { put("p_token", token) }
+        )
+        // Response is a JSON object with group_id (or status like "already_member")
+        val json = decodeResponse(response.toString())
+        val groupId = json["group_id"]
+            ?: throw Exception(
+                when (json["status"]) {
+                    "already_member" -> "You are already a member of this group"
+                    "group_full" -> "This group is full"
+                    "invite_expired" -> "This invite link has expired"
+                    "invite_max_uses" -> "This invite link has reached its maximum uses"
+                    else -> "Invalid or expired invite token"
+                }
+            )
+
+        SupabaseClientProvider.client.postgrest["groups"].select {
+            eq("id", groupId)
+        }.decodeSingle<Group>()
+    }.mapError { e ->
+        when {
+            e.message?.contains("expired") == true -> Exception("This invite link has expired")
+            e.message?.contains("max_uses") == true -> Exception("This invite link has reached its maximum uses")
+            e.message?.contains("42501") == true -> Exception("You don't have permission to join this group")
+            else -> e
+        }
+    }
+
+    private fun decodeResponse(jsonString: String): Map<String, String> {
+        return try {
+            kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                .decodeFromString<Map<String, String>>(jsonString)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
     suspend fun fetchUserGroups(userId: String): Result<List<GroupWithMembers>> = runCatching {
         // First get group IDs where user is active member
         val memberships = SupabaseClientProvider.client.postgrest["group_members"].select {

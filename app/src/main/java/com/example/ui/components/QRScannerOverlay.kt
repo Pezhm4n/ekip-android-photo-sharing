@@ -1,29 +1,31 @@
 package com.example.ui.components
 
 import android.Manifest
-import androidx.camera.view.CameraController
-import androidx.camera.view.LifecycleCameraController
-import androidx.compose.foundation.Canvas
+import android.util.Size
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,155 +33,180 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.example.ui.theme.EkipTheme
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
+import com.google.accompanist.permissions.shouldShowRationale
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun QRScannerOverlay(
+    isPersian: Boolean,
     onQRDetected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var hasCameraPermission by remember { mutableStateOf(false) }
+    val permissionsState = rememberPermissionState(Manifest.permission.CAMERA)
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasPermission by remember { mutableStateOf(permissionsState.status.isGranted) }
+    var isScanning by remember { mutableStateOf(true) }
 
-    // Permission handling
-    val permissionState = androidx.compose.material3.rememberPermissionState(Manifest.permission.CAMERA)
-
-    DisposableEffect(permissionState.status) {
-        if (permissionState.status.isGranted) {
-            hasCameraPermission = true
-        } else if (permissionState.status.isGranted == false) {
-            // Request permission
+    LaunchedEffect(permissionsState.status) {
+        hasPermission = permissionsState.status.isGranted
+        if (!hasPermission && !permissionsState.status.shouldShowRationale) {
+            permissionsState.launchPermissionRequest()
         }
-        onDispose {}
     }
 
     Box(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.85f))
     ) {
-        // Camera preview (or placeholder)
-        if (hasCameraPermission) {
-            CameraPreview(modifier = Modifier.fillMaxSize())
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF111113)),
-                contentAlignment = Alignment.Center
-            ) {
+        when {
+            hasPermission -> {
+                // CameraX Preview with ML Kit Barcode Analyzer
+                AndroidView(
+                    factory = { ctx ->
+                        val previewView = PreviewView(ctx)
+                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                        val executor = Executors.newSingleThreadExecutor()
+
+                        cameraProviderFuture.addListener({
+                            val cameraProvider = cameraProviderFuture.get()
+
+                            // Preview
+                            val preview = Preview.Builder().build().also {
+                                it.setSurfaceProvider(previewView.surfaceProvider)
+                            }
+
+                            // ML Kit Barcode Analyzer
+                            val barcodeScanner = BarcodeScanning.getClient()
+                            val imageAnalysis = ImageAnalysis.Builder()
+                                .setTargetResolution(Size(1280, 720))
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+
+                            imageAnalysis.setAnalyzer(executor) { imageProxy ->
+                                if (!isScanning) {
+                                    imageProxy.close()
+                                    return@setAnalyzer
+                                }
+                                val rotation = imageProxy.imageInfo.rotationDegrees
+                                val mediaImage = imageProxy.image
+                                if (mediaImage != null) {
+                                    val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+                                    barcodeScanner.process(inputImage)
+                                        .addOnSuccessListener { barcodes ->
+                                            for (barcode in barcodes) {
+                                                barcode.rawValue?.let { value ->
+                                                    if (value.startsWith("ekip://join/")) {
+                                                        isScanning = false
+                                                        imageProxy.close()
+                                                        val token = value.removePrefix("ekip://join/")
+                                                        onQRDetected(token)
+                                                        return@addOnSuccessListener
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .addOnCompleteListener {
+                                            if (isScanning) imageProxy.close()
+                                        }
+                                } else {
+                                    imageProxy.close()
+                                }
+                            }
+
+                            // Bind
+                            try {
+                                cameraProvider.unbindAll()
+                                cameraProvider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    imageAnalysis
+                                )
+                            } catch (_: Exception) {
+                                // Camera binding failed
+                            }
+                        }, ContextCompat.getMainExecutor(ctx))
+
+                        previewView
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Semi-transparent overlay with viewfinder
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.3f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Viewfinder frame (transparent center)
+                    Box(
+                        modifier = Modifier
+                            .size(250.dp)
+                            .background(Color.Transparent)
+                    )
+                }
+
+                // Hint text
                 Text(
-                    text = "Camera permission required",
-                    color = EkipTheme.colors.t3,
-                    fontSize = 16.sp
+                    text = if (isPersian) "QR کد را در کادر قرار دهید" else "Place QR code in frame",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 100.dp)
                 )
             }
-        }
 
-        // Semi-transparent overlay with viewfinder cutout
-        Canvas(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            val canvasWidth = size.width
-            val canvasHeight = size.height
-            val viewfinderSize = minOf(canvasWidth, canvasHeight) * 0.6f
-            val left = (canvasWidth - viewfinderSize) / 2f
-            val top = (canvasHeight - viewfinderSize) / 2f
+            permissionsState.status.shouldShowRationale -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (isPersian)
+                            "برای اسکن QR کد، دسترسی دوربین لازم است"
+                        else "Camera permission is required to scan QR codes",
+                        color = Color.White,
+                        fontSize = 16.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { permissionsState.launchPermissionRequest() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EkipTheme.colors.fill
+                        )
+                    ) {
+                        Text(
+                            text = if (isPersian) "اجازه دسترسی" else "Grant Permission",
+                            color = EkipTheme.colors.fillText
+                        )
+                    }
+                }
+            }
 
-            // Draw semi-transparent edges
-            // Top
-            drawRect(
-                color = Color.Black.copy(alpha = 0.5f),
-                topLeft = Offset(0f, 0f),
-                size = Size(canvasWidth, top)
-            )
-            // Bottom
-            drawRect(
-                color = Color.Black.copy(alpha = 0.5f),
-                topLeft = Offset(0f, top + viewfinderSize),
-                size = Size(canvasWidth, canvasHeight - top - viewfinderSize)
-            )
-            // Left
-            drawRect(
-                color = Color.Black.copy(alpha = 0.5f),
-                topLeft = Offset(0f, top),
-                size = Size(left, viewfinderSize)
-            )
-            // Right
-            drawRect(
-                color = Color.Black.copy(alpha = 0.5f),
-                topLeft = Offset(left + viewfinderSize, top),
-                size = Size(canvasWidth - left - viewfinderSize, viewfinderSize)
-            )
-
-            // Corner decoration (4 colored corners)
-            val cornerLength = viewfinderSize * 0.12f
-            val strokeWidth = 4f
-            val cornerColor = androidx.compose.ui.graphics.Color(0xFF4D96FF)
-
-            // Top-left corner
-            drawLine(
-                color = cornerColor,
-                start = Offset(left, top + cornerLength),
-                end = Offset(left, top),
-                strokeWidth = strokeWidth
-            )
-            drawLine(
-                color = cornerColor,
-                start = Offset(left, top),
-                end = Offset(left + cornerLength, top),
-                strokeWidth = strokeWidth
-            )
-
-            // Top-right corner
-            drawLine(
-                color = cornerColor,
-                start = Offset(left + viewfinderSize - cornerLength, top),
-                end = Offset(left + viewfinderSize, top),
-                strokeWidth = strokeWidth
-            )
-            drawLine(
-                color = cornerColor,
-                start = Offset(left + viewfinderSize, top),
-                end = Offset(left + viewfinderSize, top + cornerLength),
-                strokeWidth = strokeWidth
-            )
-
-            // Bottom-left corner
-            drawLine(
-                color = cornerColor,
-                start = Offset(left, top + viewfinderSize - cornerLength),
-                end = Offset(left, top + viewfinderSize),
-                strokeWidth = strokeWidth
-            )
-            drawLine(
-                color = cornerColor,
-                start = Offset(left, top + viewfinderSize),
-                end = Offset(left + cornerLength, top + viewfinderSize),
-                strokeWidth = strokeWidth
-            )
-
-            // Bottom-right corner
-            drawLine(
-                color = cornerColor,
-                start = Offset(left + viewfinderSize - cornerLength, top + viewfinderSize),
-                end = Offset(left + viewfinderSize, top + viewfinderSize),
-                strokeWidth = strokeWidth
-            )
-            drawLine(
-                color = cornerColor,
-                start = Offset(left + viewfinderSize, top + viewfinderSize - cornerLength),
-                end = Offset(left + viewfinderSize, top + viewfinderSize),
-                strokeWidth = strokeWidth
-            )
+            else -> {
+                // Permission not granted yet — show nothing, LaunchedEffect will request
+            }
         }
 
         // Close button
@@ -194,44 +221,9 @@ fun QRScannerOverlay(
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Close scanner",
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
+                contentDescription = if (isPersian) "بستن" else "Close",
+                tint = Color.White
             )
         }
-
-        // Scanning text
-        Text(
-            text = "Scan QR Code",
-            color = Color.White,
-            fontSize = 14.sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 120.dp)
-        )
     }
-}
-
-@Composable
-private fun CameraPreview(modifier: Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            androidx.camera.view.PreviewView(ctx).apply {
-                val controller = LifecycleCameraController(ctx).apply {
-                    bindToLifecycle(lifecycleOwner)
-                }
-                // TODO: integrate MLKit BarcodeScanner
-                // barcodeScanner.setProcessor(object : BarcodeScanningProcessor {
-                //     override fun onBarcodeDetected(barcode: Barcode) {
-                //         onQRDetected(barcode.rawValue ?: return)
-                //     }
-                // })
-                this.controller = controller
-            }
-        }
-    )
 }

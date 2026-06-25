@@ -17,6 +17,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import androidx.navigation.navDeepLink
 import com.example.ui.screens.AlbumGridView
 import com.example.ui.screens.EditProfileView
 import com.example.ui.screens.ExploreView
@@ -141,7 +142,8 @@ fun EkipNavGraph(
         // Group Interior
         composable(
             route = Screen.GroupInterior.ROUTE,
-            arguments = listOf(navArgument("groupId") { type = NavType.StringType })
+            arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
+            deepLinks = listOf(navDeepLink { uriPattern = "ekip://join/{token}" })
         ) { backStackEntry ->
             val groupId = backStackEntry.arguments?.getString("groupId") ?: return@composable
             GroupInteriorView(
