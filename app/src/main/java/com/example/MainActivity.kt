@@ -36,6 +36,40 @@ class MainActivity : ComponentActivity() {
         setContent {
             EkipApp()
         }
+
+        // Handle notification deep link from cold start
+        handleNotificationDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Update the activity's intent so LaunchedEffect re-reads extras
+        this.intent = intent
+        handleNotificationDeepLink(intent)
+    }
+
+    /**
+     * Parse notification deep link extras and navigate to the appropriate screen.
+     * Called on both cold start (onCreate) and warm start (onNewIntent).
+     * Sets "navigate_to" intent extra which is consumed by LaunchedEffect in EkipApp().
+     */
+    private fun handleNotificationDeepLink(intent: Intent?) {
+        val entityType = intent?.getStringExtra("entity_type") ?: return
+        val entityId = intent?.getStringExtra("entity_id") ?: return
+
+        val route = when (entityType) {
+            "photo", "comment" -> Screen.PhotoDetail.createRoute(entityId)
+            "group" -> Screen.GroupInterior.createRoute(entityId)
+            "version_created" -> Screen.PhotoDetail.createRoute(entityId)
+            // Album and photo_upload notifications carry albumId as entityId,
+            // but we need groupId too — navigate to Notifications fallback if missing
+            "album", "photo_upload" -> null
+            else -> null
+        }
+
+        if (route != null) {
+            intent?.putExtra("navigate_to", route)
+        }
     }
 }
 

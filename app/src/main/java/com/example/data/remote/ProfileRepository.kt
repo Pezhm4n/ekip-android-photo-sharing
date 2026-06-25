@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import com.example.data.model.UserProfile
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
@@ -47,6 +48,16 @@ class ProfileRepository {
                 put("p_new_username", newUsername)
             }
         )
+    }
+
+    /**
+     * Update the user's FCM push notification token.
+     * Called from EkipMessagingService.onNewToken().
+     */
+    suspend fun updateFcmToken(token: String): Result<Unit> = runCatching {
+        val currentUser = SupabaseClientProvider.client.auth.currentUserOrNull()
+            ?: throw Exception("User not authenticated")
+        updateProfile(userId = currentUser.id, fcmToken = token)
     }
 
     suspend fun uploadAvatar(bytes: ByteArray, userId: String): Result<String> = runCatching {
