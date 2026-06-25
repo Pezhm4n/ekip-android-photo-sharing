@@ -7,11 +7,16 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class ProfileRepository {
+@Singleton
+class ProfileRepository @Inject constructor(
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+) {
 
     suspend fun getProfile(userId: String): Result<UserProfile> = runCatching {
-        SupabaseClientProvider.client.postgrest["profiles"]
+        supabaseClient.postgrest["profiles"]
             .select {
                 filter { eq("id" to userId) }
             }
@@ -35,14 +40,14 @@ class ProfileRepository {
         }
 
         if (json.isNotEmpty()) {
-            SupabaseClientProvider.client.postgrest["profiles"].update(json) {
+            supabaseClient.postgrest["profiles"].update(json) {
                 filter { eq("id" to userId) }
             }
         }
     }
 
     suspend fun changeUsername(userId: String, newUsername: String): Result<Unit> = runCatching {
-        SupabaseClientProvider.client.postgrest.rpc(
+        supabaseClient.postgrest.rpc(
             "change_username",
             buildJsonObject {
                 put("p_new_username", newUsername)
@@ -55,23 +60,23 @@ class ProfileRepository {
      * Called from EkipMessagingService.onNewToken().
      */
     suspend fun updateFcmToken(token: String): Result<Unit> = runCatching {
-        val currentUser = SupabaseClientProvider.client.auth.currentUserOrNull()
+        val currentUser = supabaseClient.auth.currentUserOrNull()
             ?: throw Exception("User not authenticated")
         updateProfile(userId = currentUser.id, fcmToken = token)
     }
 
     suspend fun uploadAvatar(bytes: ByteArray, userId: String): Result<String> = runCatching {
         val path = "${userId}/avatar.jpg"
-        SupabaseClientProvider.client.storage["avatars"].upload(
+        supabaseClient.storage["avatars"].upload(
             path = path,
             data = bytes,
             upsert = true
         )
-        SupabaseClientProvider.client.storage["avatars"].publicUrl(path)
+        supabaseClient.storage["avatars"].publicUrl(path)
     }
 
     suspend fun searchUsers(query: String): Result<List<UserProfile>> = runCatching {
-        SupabaseClientProvider.client.postgrest["profiles"]
+        supabaseClient.postgrest["profiles"]
             .select {
                 filter {
                     or {

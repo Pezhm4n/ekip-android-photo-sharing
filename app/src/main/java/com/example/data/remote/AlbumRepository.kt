@@ -6,8 +6,13 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class AlbumRepository {
+@Singleton
+class AlbumRepository @Inject constructor(
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+) {
 
     suspend fun createAlbum(
         groupId: String,
@@ -22,13 +27,13 @@ class AlbumRepository {
             put("photo_count", 0)
         }
 
-        SupabaseClientProvider.client.postgrest["albums"].insert(json) {
+        supabaseClient.postgrest["albums"].insert(json) {
             select()
         }.decodeSingle<Album>()
     }
 
     suspend fun fetchAlbums(groupId: String): Result<List<Album>> = runCatching {
-        SupabaseClientProvider.client.postgrest["v_album_with_cover"]
+        supabaseClient.postgrest["v_album_with_cover"]
             .select {
                 filter { eq("group_id" to groupId) }
                 order("is_default" to Order.DESCENDING) // default albums first
@@ -38,7 +43,7 @@ class AlbumRepository {
     }
 
     suspend fun deleteAlbum(albumId: String): Result<Unit> = runCatching {
-        SupabaseClientProvider.client.postgrest["albums"]
+        supabaseClient.postgrest["albums"]
             .delete {
                 filter { eq("id" to albumId) }
             }
@@ -51,15 +56,15 @@ class AlbumRepository {
      */
     suspend fun uploadAlbumCover(albumId: String, imageBytes: ByteArray): Result<String> = runCatching {
         val path = "albums/$albumId/cover.jpg"
-        SupabaseClientProvider.client.storage.from("covers")
+        supabaseClient.storage.from("covers")
             .upload(path, imageBytes) {
                 upsert = true
             }
 
-        val publicUrl = SupabaseClientProvider.client.storage.from("covers")
+        val publicUrl = supabaseClient.storage.from("covers")
             .publicUrl(path)
 
-        SupabaseClientProvider.client.postgrest["albums"].update(
+        supabaseClient.postgrest["albums"].update(
             buildJsonObject { put("cover_url", publicUrl) }
         ) {
             filter { eq("id" to albumId) }
@@ -78,7 +83,7 @@ class AlbumRepository {
         groupId: String,
         forceRefresh: Boolean = false
     ): Result<List<Album>> = runCatching {
-        SupabaseClientProvider.client.postgrest["v_album_with_cover"]
+        supabaseClient.postgrest["v_album_with_cover"]
             .select {
                 filter { eq("group_id" to groupId) }
                 order("is_default" to Order.DESCENDING)

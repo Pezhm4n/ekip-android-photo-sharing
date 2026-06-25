@@ -3,33 +3,40 @@ package com.example.data.remote
 import android.content.Context
 import com.example.data.local.SessionDataStore
 import com.example.data.model.UserProfile
+import com.example.util.EkipError
+import com.example.util.mapSupabaseException
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class AuthRepository(private val context: Context) {
-
-    private val sessionStore = SessionDataStore(context)
+@Singleton
+class AuthRepository @Inject constructor(
+    private val sessionStore: SessionDataStore,
+    private val context: Context,
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+) {
 
     suspend fun signInWithEmail(email: String, password: String): Result<UserProfile> = runCatching {
-        val response = SupabaseClientProvider.client.auth.signInWith(Email) {
+        val response = supabaseClient.auth.signInWith(Email) {
             this.email = email
             this.password = password
         }
         val userId = response.user?.id ?: throw Exception("Login failed")
-        val accessToken = SupabaseClientProvider.client.auth.currentSessionOrNull()?.accessToken
+        val accessToken = supabaseClient.auth.currentSessionOrNull()?.accessToken
             ?: throw Exception("No session token")
 
         sessionStore.saveSession(
             accessToken = accessToken,
-            refreshToken = SupabaseClientProvider.client.auth.currentSessionOrNull()?.refreshToken,
+            refreshToken = supabaseClient.auth.currentSessionOrNull()?.refreshToken,
             userId = userId
         )
 
-        SupabaseClientProvider.client.postgrest["profiles"].select {
+        supabaseClient.postgrest["profiles"].select {
             eq("id", userId)
         }.decodeSingle<UserProfile>()
     }
@@ -38,7 +45,7 @@ class AuthRepository(private val context: Context) {
         email: String, password: String, username: String,
         displayName: String, avatarLetter: String, fcmToken: String? = null
     ): Result<UserProfile> = runCatching {
-        val response = SupabaseClientProvider.client.auth.signUpWith(Email) {
+        val response = supabaseClient.auth.signUpWith(Email) {
             this.email = email
             this.password = password
             data = buildJsonObject {
@@ -48,18 +55,18 @@ class AuthRepository(private val context: Context) {
             }
         }
         val userId = response.user?.id ?: throw Exception("Registration failed")
-        val accessToken = SupabaseClientProvider.client.auth.currentSessionOrNull()?.accessToken
+        val accessToken = supabaseClient.auth.currentSessionOrNull()?.accessToken
             ?: throw Exception("No session token")
 
         sessionStore.saveSession(
             accessToken = accessToken,
-            refreshToken = SupabaseClientProvider.client.auth.currentSessionOrNull()?.refreshToken,
+            refreshToken = supabaseClient.auth.currentSessionOrNull()?.refreshToken,
             userId = userId
         )
 
         // fn_handle_new_user DB trigger handles profile creation; wait briefly then fetch
         kotlinx.coroutines.delay(500)
-        SupabaseClientProvider.client.postgrest["profiles"].select {
+        supabaseClient.postgrest["profiles"].select {
             eq("id", userId)
         }.decodeSingle<UserProfile>()
     }
@@ -67,27 +74,32 @@ class AuthRepository(private val context: Context) {
     suspend fun restoreSession(): Result<UserProfile> = runCatching {
         val token = sessionStore.accessToken.first() ?: throw Exception("No saved session")
         val userId = sessionStore.userId.first() ?: throw Exception("No saved user ID")
-        SupabaseClientProvider.client.auth.setSession(token)
+        supabaseClient.auth.setSession(token)
         // Verify session is valid by fetching profile
-        SupabaseClientProvider.client.postgrest["profiles"].select {
+        supabaseClient.postgrest["profiles"].select {
             eq("id", userId)
         }.decodeSingle<UserProfile>()
     }
 
     suspend fun signOut() {
-        runCatching { SupabaseClientProvider.client.auth.signOut() }
+        runCatching { supabaseClient.auth.signOut() }
         sessionStore.clearSession()
     }
 
     suspend fun isLoggedIn(): Boolean = sessionStore.isLoggedIn()
 
-    // Handle RLS violations (42501)
+    // Handle Supabase errors using typed EkipError mapper
     private fun handleSupabaseError(error: Throwable): Throwable {
-        val message = error.message ?: ""
-        return when {
-            message.contains("42501") -> Exception("Permission denied: You don't have access to this resource")
-            message.contains("23514") -> Exception("Database constraint violated")
-            else -> error
+        val ekipError = mapSupabaseException(error)
+        return when (ekipError) {
+            is EkipError.Permission -> Exception(ekipError.message)
+            is EkipError.Auth -> Exception(ekipError.message)
+            is EkipError.Database -> Exception(ekipError.message)
+            is EkipError.Network -> Exception(ekipError.message)
+            is EkipError.NotFound -> Exception(ekipError.message)
+            is EkipError.Storage -> Exception(ekipError.message)
+            is EkipError.Validation -> Exception(ekipError.message)
+            is EkipError.Unknown -> error // pass through original
         }
     }
 }

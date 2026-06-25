@@ -3,6 +3,8 @@ package com.example.data.remote
 import com.example.data.model.Comment
 import com.example.data.model.Photo
 import com.example.data.model.PhotoWithCoordinates
+import com.example.util.EkipError
+import com.example.util.mapSupabaseException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.FilterOperator
@@ -17,14 +19,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class PhotoRepository {
+@Singleton
+class PhotoRepository @Inject constructor() {
 
     /**
      * Upload raw bytes to Supabase Storage and return the public URL.
      */
     suspend fun uploadPhoto(bytes: ByteArray, storagePath: String): Result<String> = runCatching {
-        SupabaseClientProvider.client.storage["photos"].upload(
+        supabaseClient.storage["photos"].upload(
             path = storagePath,
             data = bytes
         )
@@ -54,7 +59,7 @@ class PhotoRepository {
             put("visibility_mode", visibilityMode)
         }
 
-        SupabaseClientProvider.client.postgrest["photos"].insert(json) {
+        supabaseClient.postgrest["photos"].insert(json) {
             select()
         }.decodeSingle<Photo>()
     }
@@ -73,7 +78,7 @@ class PhotoRepository {
 
         val offset = page * limit
 
-        SupabaseClientProvider.client.postgrest["v_photo_feed"]
+        supabaseClient.postgrest["v_photo_feed"]
             .select {
                 filter { eq("album_id" to albumId) }
                 order("created_at" to orderDirection)
@@ -95,17 +100,17 @@ class PhotoRepository {
      */
     suspend fun deletePhoto(photoId: String): Result<Unit> = runCatching {
         // Get the photo to find its storage path
-        val photo = SupabaseClientProvider.client.postgrest["photos"]
+        val photo = supabaseClient.postgrest["photos"]
             .select {
                 filter { eq("id" to photoId) }
             }
             .decodeSingle<Photo>()
 
         // Delete from storage
-        SupabaseClientProvider.client.storage["photos"].delete(photo.storagePath)
+        supabaseClient.storage["photos"].delete(photo.storagePath)
 
         // Delete from database
-        SupabaseClientProvider.client.postgrest["photos"]
+        supabaseClient.postgrest["photos"]
             .delete {
                 filter { eq("id" to photoId) }
             }
@@ -116,7 +121,7 @@ class PhotoRepository {
      */
     suspend fun toggleLike(photoId: String, userId: String): Result<Boolean> = runCatching {
         // Check if like already exists
-        val existingLikes = SupabaseClientProvider.client.postgrest["likes"]
+        val existingLikes = supabaseClient.postgrest["likes"]
             .select {
                 filter {
                     and {
@@ -129,7 +134,7 @@ class PhotoRepository {
 
         if (existingLikes.isNotEmpty()) {
             // Unlike: remove the like record
-            SupabaseClientProvider.client.postgrest["likes"]
+            supabaseClient.postgrest["likes"]
                 .delete {
                     filter {
                         and {
@@ -140,11 +145,11 @@ class PhotoRepository {
                 }
 
             // Decrement like count
-            val photo = SupabaseClientProvider.client.postgrest["photos"]
+            val photo = supabaseClient.postgrest["photos"]
                 .select { filter { eq("id" to photoId) } }
                 .decodeSingle<Photo>()
 
-            SupabaseClientProvider.client.postgrest["photos"].update({
+            supabaseClient.postgrest["photos"].update({
                 buildJsonObject { put("like_count", (photo.likeCount - 1).coerceAtLeast(0)) }
             }) {
                 filter { eq("id" to photoId) }
@@ -157,14 +162,14 @@ class PhotoRepository {
                 put("photo_id", photoId)
                 put("user_id", userId)
             }
-            SupabaseClientProvider.client.postgrest["likes"].insert(likeJson)
+            supabaseClient.postgrest["likes"].insert(likeJson)
 
             // Increment like count
-            val photo = SupabaseClientProvider.client.postgrest["photos"]
+            val photo = supabaseClient.postgrest["photos"]
                 .select { filter { eq("id" to photoId) } }
                 .decodeSingle<Photo>()
 
-            SupabaseClientProvider.client.postgrest["photos"].update({
+            supabaseClient.postgrest["photos"].update({
                 buildJsonObject { put("like_count", photo.likeCount + 1) }
             }) {
                 filter { eq("id" to photoId) }
@@ -178,7 +183,7 @@ class PhotoRepository {
      * Get the public URL of a photo from Supabase Storage.
      */
     fun getPhotoUrl(storagePath: String): String {
-        return SupabaseClientProvider.client.storage["photos"].publicUrl(storagePath)
+        return supabaseClient.storage["photos"].publicUrl(storagePath)
     }
 
     /**
@@ -188,7 +193,7 @@ class PhotoRepository {
         val orderDir = if (sortOrder == "newest") Order.DESCENDING else Order.ASCENDING
         val offset = page * limit
 
-        SupabaseClientProvider.client.postgrest["v_photo_feed"]
+        supabaseClient.postgrest["v_photo_feed"]
             .select {
                 filter { eq("album_id" to albumId) }
                 order("created_at" to orderDir)
@@ -210,11 +215,11 @@ class PhotoRepository {
      * First emits existing comments, then streams new ones as they arrive.
      */
     fun observeComments(photoId: String): Flow<List<Comment>> = channelFlow {
-        val channel = SupabaseClientProvider.client.realtime.createChannel("comments:$photoId")
+        val channel = supabaseClient.realtime.createChannel("comments:$photoId")
 
         // Load existing comments first
         try {
-            val existing = SupabaseClientProvider.client.postgrest["comments"].select {
+            val existing = supabaseClient.postgrest["comments"].select {
                 filter { eq("photo_id" to photoId) }
                 order("created_at" to Order.ASCENDING)
             }.decodeList<Comment>()
@@ -229,7 +234,7 @@ class PhotoRepository {
                 filter("photo_id", FilterOperator.EQ, photoId)
             }.collect { _ ->
                 // Re-fetch all comments on any change
-                val current = SupabaseClientProvider.client.postgrest["comments"].select {
+                val current = supabaseClient.postgrest["comments"].select {
                     filter { eq("photo_id" to photoId) }
                     order("created_at" to Order.ASCENDING)
                 }.decodeList<Comment>()
@@ -241,7 +246,7 @@ class PhotoRepository {
 
         // Cleanup
         awaitClose {
-            runCatching { SupabaseClientProvider.client.realtime.closeChannel("comments:$photoId") }
+            runCatching { supabaseClient.realtime.closeChannel("comments:$photoId") }
         }
     }
 
@@ -250,7 +255,7 @@ class PhotoRepository {
      */
     suspend fun addComment(photoId: String, userId: String, text: String, parentId: String? = null): Result<Comment> = runCatching {
         try {
-            SupabaseClientProvider.client.postgrest["comments"].insert(
+            supabaseClient.postgrest["comments"].insert(
                 buildJsonObject {
                     put("photo_id", photoId)
                     put("user_id", userId)
@@ -259,7 +264,7 @@ class PhotoRepository {
                 }
             )
             // Fetch the inserted comment
-            SupabaseClientProvider.client.postgrest["comments"].select {
+            supabaseClient.postgrest["comments"].select {
                 filter {
                     and {
                         eq("photo_id" to photoId)
@@ -287,20 +292,20 @@ class PhotoRepository {
      */
     suspend fun forkPhoto(parentPhotoId: String, editedStoragePath: String, editMetadata: JsonObject): Result<Photo> = runCatching {
         val newId = java.util.UUID.randomUUID().toString()
-        val parent = SupabaseClientProvider.client.postgrest["photos"].select { eq("id", parentPhotoId) }.decodeList<Map<String, String>>().firstOrNull()
+        val parent = supabaseClient.postgrest["photos"].select { eq("id", parentPhotoId) }.decodeList<Map<String, String>>().firstOrNull()
             ?: throw Exception("Original photo not found")
 
-        SupabaseClientProvider.client.postgrest["photos"].insert(buildJsonObject {
+        supabaseClient.postgrest["photos"].insert(buildJsonObject {
             put("id", newId)
             put("album_id", parent["album_id"] ?: "")
             put("group_id", parent["group_id"] ?: "")
             put("storage_path", editedStoragePath)
-            put("uploaded_by", SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: "")
+            put("uploaded_by", supabaseClient.auth.currentUserOrNull()?.id ?: "")
             put("parent_id", parentPhotoId)
             put("visibility_mode", parent["visibility_mode"] ?: "all_members")
             put("edit_metadata", editMetadata.toString())
         })
-        SupabaseClientProvider.client.postgrest["photos"].select { eq("id", newId) }.decodeSingle<Photo>()
+        supabaseClient.postgrest["photos"].select { eq("id", newId) }.decodeSingle<Photo>()
     }
 
     /**
@@ -308,7 +313,7 @@ class PhotoRepository {
      * Calls the RPC set_active_version which updates the photo's active_version_id.
      */
     suspend fun setActiveVersion(photoId: String, versionId: String?): Result<Unit> = runCatching {
-        SupabaseClientProvider.client.postgrest.rpc("set_active_version", buildJsonObject {
+        supabaseClient.postgrest.rpc("set_active_version", buildJsonObject {
             put("p_photo_id", photoId)
             put("p_version_id", versionId)
         })
@@ -320,10 +325,10 @@ class PhotoRepository {
      */
     suspend fun tagUserInPhoto(photoId: String, targetUserId: String): Result<Unit> = runCatching {
         try {
-            SupabaseClientProvider.client.postgrest["photo_tags"].insert(buildJsonObject {
+            supabaseClient.postgrest["photo_tags"].insert(buildJsonObject {
                 put("photo_id", photoId)
                 put("user_id", targetUserId)
-                put("tagged_by", SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: "")
+                put("tagged_by", supabaseClient.auth.currentUserOrNull()?.id ?: "")
             })
         } catch (e: Exception) {
             if (e.message?.contains("42501") == true) {
@@ -341,7 +346,7 @@ class PhotoRepository {
      * Queries from v_photo_feed view filtered by parent_id.
      */
     suspend fun getPhotoVersions(photoId: String): Result<List<Photo>> = runCatching {
-        SupabaseClientProvider.client.postgrest["v_photo_feed"].select {
+        supabaseClient.postgrest["v_photo_feed"].select {
             eq("parent_id", photoId)
             order("created_at", Order.DESCENDING)
         }.decodeList<Photo>()
@@ -352,7 +357,7 @@ class PhotoRepository {
      * Queries the photo_visibility table.
      */
     suspend fun getPhotoVisibilityMembers(photoId: String): Result<List<String>> = runCatching {
-        SupabaseClientProvider.client.postgrest["photo_visibility"].select { eq("photo_id", photoId) }
+        supabaseClient.postgrest["photo_visibility"].select { eq("photo_id", photoId) }
             .decodeList<Map<String, String>>().map { it["user_id"] ?: "" }
     }
 
@@ -364,7 +369,7 @@ class PhotoRepository {
      * Returns an empty list (not an error) if no location photos are found.
      */
     suspend fun fetchPhotosWithLocation(albumId: String): Result<List<PhotoWithCoordinates>> = runCatching {
-        val allPhotos = SupabaseClientProvider.client.postgrest["photos"]
+        val allPhotos = supabaseClient.postgrest["photos"]
             .select {
                 filter { eq("album_id" to albumId) }
             }

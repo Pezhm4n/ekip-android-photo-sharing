@@ -5,6 +5,8 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.secrets)
+  alias(libs.plugins.hilt)
+  id("kotlin-kapt")
 }
 
 android {
@@ -59,6 +61,9 @@ android {
     compose = true
     buildConfig = true
   }
+  kapt {
+    correctErrorTypes = true
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
@@ -112,6 +117,10 @@ dependencies {
   implementation(libs.supabase.realtime)
   implementation(libs.supabase.kt)
   implementation(libs.ktor.client.android)
+  implementation(libs.hilt.android)
+  implementation(libs.hilt.navigation.compose)
+  implementation(libs.security.crypto)
+  implementation(libs.timber)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -130,4 +139,5 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+  "kapt"(libs.hilt.compiler)
 }

@@ -13,14 +13,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class NotificationRepository {
+@Singleton
+class NotificationRepository @Inject constructor(
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+) {
 
     /**
      * Fetch notifications for a user, newest first.
      */
     suspend fun getNotifications(userId: String): Result<List<EkipNotification>> = runCatching {
-        SupabaseClientProvider.client.postgrest["notifications"]
+        supabaseClient.postgrest["notifications"]
             .select {
                 eq("recipient_id", userId)
                 order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
@@ -32,7 +37,7 @@ class NotificationRepository {
      * Get the count of unread notifications for a user.
      */
     suspend fun getUnreadCount(userId: String): Result<Int> = runCatching {
-        SupabaseClientProvider.client.postgrest.rpc(
+        supabaseClient.postgrest.rpc(
             "get_unread_notification_count",
             buildJsonObject {
                 put("p_user_id", userId)
@@ -44,7 +49,7 @@ class NotificationRepository {
      * Mark a single notification as read.
      */
     suspend fun markAsRead(notificationId: String): Result<Unit> = runCatching {
-        SupabaseClientProvider.client.postgrest["notifications"].update(
+        supabaseClient.postgrest["notifications"].update(
             buildJsonObject {
                 put("read_at", "now()")
             }
@@ -57,7 +62,7 @@ class NotificationRepository {
      * Mark all notifications for a user as read.
      */
     suspend fun markAllAsRead(userId: String): Result<Unit> = runCatching {
-        SupabaseClientProvider.client.postgrest["notifications"].update(
+        supabaseClient.postgrest["notifications"].update(
             buildJsonObject {
                 put("read_at", "now()")
             }
@@ -74,7 +79,7 @@ class NotificationRepository {
      */
     fun observeNotifications(userId: String): Flow<List<EkipNotification>> = callbackFlow {
         // 1. Emit existing notifications first
-        val existing = SupabaseClientProvider.client.postgrest["notifications"]
+        val existing = supabaseClient.postgrest["notifications"]
             .select {
                 eq("recipient_id", userId)
                 order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
@@ -84,7 +89,7 @@ class NotificationRepository {
         send(existing)
 
         // 2. Open Realtime channel for new inserts
-        val channel = SupabaseClientProvider.client.realtime.createChannel("notifications:$userId")
+        val channel = supabaseClient.realtime.createChannel("notifications:$userId")
 
         channel.postgresChangeFlow<RealtimePostgresChangeAction>(
             schema = "public",
@@ -94,7 +99,7 @@ class NotificationRepository {
         }.collect { action ->
             if (action is RealtimePostgresChangeAction.Insert) {
                 // Re-fetch full list on new notification
-                val updated = SupabaseClientProvider.client.postgrest["notifications"]
+                val updated = supabaseClient.postgrest["notifications"]
                     .select {
                         eq("recipient_id", userId)
                         order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
@@ -107,7 +112,7 @@ class NotificationRepository {
 
         // 3. Cleanup on cancellation
         awaitClose {
-            SupabaseClientProvider.client.realtime.closeChannel("notifications:$userId")
+            supabaseClient.realtime.closeChannel("notifications:$userId")
         }
     }
 }

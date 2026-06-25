@@ -10,8 +10,13 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class GroupRepository {
+@Singleton
+class GroupRepository @Inject constructor(
+    private val supabaseClient: io.github.jan.supabase.SupabaseClient = supabaseClient
+) {
 
     suspend fun createGroup(
         name: String,
@@ -20,7 +25,7 @@ class GroupRepository {
         maxMembers: Int,
         avatarLetter: String
     ): Result<Group> = runCatching {
-        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        val userId = supabaseClient.auth.currentUserOrNull()?.id
             ?: throw Exception("User not authenticated")
 
         val visibility = if (isPublic) "public" else "private"
@@ -34,7 +39,7 @@ class GroupRepository {
             put("photo_count", 0)
         }
 
-        val group = SupabaseClientProvider.client.postgrest["groups"].insert(json) {
+        val group = supabaseClient.postgrest["groups"].insert(json) {
             select()
         }.decodeSingle<Group>()
 
@@ -44,14 +49,14 @@ class GroupRepository {
             put("user_id", userId)
             put("role", "admin")
         }
-        SupabaseClientProvider.client.postgrest["group_members"].insert(memberJson)
+        supabaseClient.postgrest["group_members"].insert(memberJson)
 
         group
     }
 
     suspend fun getMyGroups(userId: String): Result<List<Group>> = runCatching {
         // Get groups where user is a member via group_members join
-        val memberGroupIds = SupabaseClientProvider.client.postgrest["group_members"]
+        val memberGroupIds = supabaseClient.postgrest["group_members"]
             .select {
                 filter { eq("user_id" to userId) }
             }
@@ -60,7 +65,7 @@ class GroupRepository {
         if (memberGroupIds.isEmpty()) return@runCatching emptyList()
 
         val ids = memberGroupIds.map { it.groupId }
-        SupabaseClientProvider.client.postgrest["groups"]
+        supabaseClient.postgrest["groups"]
             .select {
                 filter { isIn("id" to ids) }
                 order("updated_at" to Order.DESCENDING)
@@ -72,7 +77,7 @@ class GroupRepository {
         searchQuery: String? = null,
         category: String? = null
     ): Result<List<Group>> = runCatching {
-        SupabaseClientProvider.client.postgrest["groups"]
+        supabaseClient.postgrest["groups"]
             .select {
                 filter {
                     and {
@@ -88,7 +93,7 @@ class GroupRepository {
     }
 
     suspend fun getGroupMembers(groupId: String): Result<List<GroupMember>> = runCatching {
-        SupabaseClientProvider.client.postgrest["group_members"]
+        supabaseClient.postgrest["group_members"]
             .select {
                 filter { eq("group_id" to groupId) }
             }
@@ -96,14 +101,14 @@ class GroupRepository {
     }
 
     suspend fun joinGroup(inviteCode: String): Result<Group> = runCatching {
-        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        val userId = supabaseClient.auth.currentUserOrNull()?.id
             ?: throw Exception("User not authenticated")
 
         // For now, invite codes are group IDs. In production, implement proper invite codes.
         val groupId = inviteCode
 
         // Check if already a member
-        val existingMembers = SupabaseClientProvider.client.postgrest["group_members"]
+        val existingMembers = supabaseClient.postgrest["group_members"]
             .select {
                 filter {
                     and {
@@ -124,16 +129,16 @@ class GroupRepository {
             put("user_id", userId)
             put("role", "member")
         }
-        SupabaseClientProvider.client.postgrest["group_members"].insert(memberJson)
+        supabaseClient.postgrest["group_members"].insert(memberJson)
 
         // Increment member count
-        val group = SupabaseClientProvider.client.postgrest["groups"]
+        val group = supabaseClient.postgrest["groups"]
             .select {
                 filter { eq("id" to groupId) }
             }
             .decodeSingle<Group>()
 
-        SupabaseClientProvider.client.postgrest["groups"].update({
+        supabaseClient.postgrest["groups"].update({
             buildJsonObject { put("member_count", group.memberCount + 1) }
         }) {
             filter { eq("id" to groupId) }
@@ -143,10 +148,10 @@ class GroupRepository {
     }
 
     suspend fun leaveGroup(groupId: String): Result<Unit> = runCatching {
-        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        val userId = supabaseClient.auth.currentUserOrNull()?.id
             ?: throw Exception("User not authenticated")
 
-        SupabaseClientProvider.client.postgrest["group_members"]
+        supabaseClient.postgrest["group_members"]
             .delete {
                 filter {
                     and {
@@ -157,13 +162,13 @@ class GroupRepository {
             }
 
         // Decrement member count
-        val group = SupabaseClientProvider.client.postgrest["groups"]
+        val group = supabaseClient.postgrest["groups"]
             .select {
                 filter { eq("id" to groupId) }
             }
             .decodeSingle<Group>()
 
-        SupabaseClientProvider.client.postgrest["groups"].update({
+        supabaseClient.postgrest["groups"].update({
             buildJsonObject { put("member_count", (group.memberCount - 1).coerceAtLeast(0)) }
         }) {
             filter { eq("id" to groupId) }
@@ -183,13 +188,13 @@ class GroupRepository {
                 }
             }
         }
-        SupabaseClientProvider.client.postgrest["groups"].update(json) {
+        supabaseClient.postgrest["groups"].update(json) {
             filter { eq("id" to groupId) }
         }
     }
 
     suspend fun handleJoinRequest(groupId: String, userId: String, action: String): Result<Unit> = runCatching {
-        SupabaseClientProvider.client.postgrest.rpc(
+        supabaseClient.postgrest.rpc(
             "handle_join_request",
             buildJsonObject {
                 put("p_group_id", groupId)
@@ -200,7 +205,7 @@ class GroupRepository {
     }
 
     suspend fun generateInviteLink(groupId: String): Result<GroupInvite> = runCatching {
-        SupabaseClientProvider.client.postgrest.rpc(
+        supabaseClient.postgrest.rpc(
             "generate_invite_link",
             buildJsonObject {
                 put("p_group_id", groupId)
@@ -209,7 +214,7 @@ class GroupRepository {
     }
 
     suspend fun getGroupInvites(groupId: String): Result<List<GroupInvite>> = runCatching {
-        SupabaseClientProvider.client.postgrest["group_invites"]
+        supabaseClient.postgrest["group_invites"]
             .select {
                 filter { eq("group_id" to groupId) }
             }
@@ -222,7 +227,7 @@ class GroupRepository {
      * Handles expired tokens, max uses, and RLS violations.
      */
     suspend fun joinViaInvite(token: String): Result<Group> = runCatching {
-        val response = SupabaseClientProvider.client.postgrest.rpc(
+        val response = supabaseClient.postgrest.rpc(
             "join_via_invite",
             buildJsonObject { put("p_token", token) }
         )
@@ -239,7 +244,7 @@ class GroupRepository {
                 }
             )
 
-        SupabaseClientProvider.client.postgrest["groups"].select {
+        supabaseClient.postgrest["groups"].select {
             eq("id", groupId)
         }.decodeSingle<Group>()
     }.mapError { e ->
@@ -266,7 +271,7 @@ class GroupRepository {
      */
     suspend fun transferOwnership(groupId: String, newOwnerId: String): Result<Unit> = runCatching {
         try {
-            SupabaseClientProvider.client.postgrest.rpc("transfer_group_ownership", buildJsonObject {
+            supabaseClient.postgrest.rpc("transfer_group_ownership", buildJsonObject {
                 put("p_group_id", groupId)
                 put("p_new_owner_id", newOwnerId)
             })
@@ -282,7 +287,7 @@ class GroupRepository {
 
     suspend fun fetchUserGroups(userId: String): Result<List<GroupWithMembers>> = runCatching {
         // First get group IDs where user is active member
-        val memberships = SupabaseClientProvider.client.postgrest["group_members"].select {
+        val memberships = supabaseClient.postgrest["group_members"].select {
             filter {
                 and {
                     eq("user_id" to userId)
@@ -295,13 +300,13 @@ class GroupRepository {
 
         // Fetch full group details
         val groupIds = memberships.map { it.groupId }
-        val groups = SupabaseClientProvider.client.postgrest["groups"].select {
+        val groups = supabaseClient.postgrest["groups"].select {
             filter { isIn("id" to groupIds) }
         }.decodeList<Group>()
 
         // For each group, fetch top 4 active members with avatar_url
         groups.map { group ->
-            val topMembers = SupabaseClientProvider.client.postgrest["v_group_members_with_profiles"].select {
+            val topMembers = supabaseClient.postgrest["v_group_members_with_profiles"].select {
                 filter {
                     and {
                         eq("group_id" to group.id)
@@ -321,7 +326,7 @@ class GroupRepository {
      * Search groups by name (case-insensitive). Returns up to 20 results ordered by name.
      */
     suspend fun searchGroups(query: String): Result<List<Group>> = runCatching {
-        SupabaseClientProvider.client.postgrest["groups"]
+        supabaseClient.postgrest["groups"]
             .select {
                 filter {
                     and {
@@ -339,7 +344,7 @@ class GroupRepository {
      * Search user profiles by username (case-insensitive). Returns up to 20 results.
      */
     suspend fun searchProfiles(query: String): Result<List<UserProfile>> = runCatching {
-        SupabaseClientProvider.client.postgrest["profiles"]
+        supabaseClient.postgrest["profiles"]
             .select {
                 filter {
                     ilike("username" to "%$query%")
@@ -356,7 +361,7 @@ class GroupRepository {
      * Fetch explore groups from the v_explore_groups view, ordered by popularity_score DESC.
      */
     suspend fun fetchExploreGroups(): Result<List<ExploreGroup>> = runCatching {
-        SupabaseClientProvider.client.postgrest["v_explore_groups"]
+        supabaseClient.postgrest["v_explore_groups"]
             .select {
                 order("popularity_score" to Order.DESCENDING)
                 limit(50)
@@ -371,11 +376,11 @@ class GroupRepository {
      * and increments the member_count.
      */
     suspend fun autoJoinPublicGroup(groupId: String): Result<Group> = runCatching {
-        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        val userId = supabaseClient.auth.currentUserOrNull()?.id
             ?: throw Exception("User not authenticated")
 
         // Verify the group is public
-        val group = SupabaseClientProvider.client.postgrest["groups"]
+        val group = supabaseClient.postgrest["groups"]
             .select {
                 filter { eq("id" to groupId) }
             }
@@ -386,7 +391,7 @@ class GroupRepository {
         }
 
         // Check if already a member
-        val existing = SupabaseClientProvider.client.postgrest["group_members"]
+        val existing = supabaseClient.postgrest["group_members"]
             .select {
                 filter {
                     and {
@@ -408,10 +413,10 @@ class GroupRepository {
             put("role", "member")
             put("status", "active")
         }
-        SupabaseClientProvider.client.postgrest["group_members"].insert(memberJson)
+        supabaseClient.postgrest["group_members"].insert(memberJson)
 
         // Increment member count
-        SupabaseClientProvider.client.postgrest["groups"].update({
+        supabaseClient.postgrest["groups"].update({
             buildJsonObject { put("member_count", group.memberCount + 1) }
         }) {
             filter { eq("id" to groupId) }
@@ -427,15 +432,15 @@ class GroupRepository {
      */
     suspend fun uploadGroupCover(groupId: String, imageBytes: ByteArray): Result<String> = runCatching {
         val path = "groups/$groupId/cover.jpg"
-        SupabaseClientProvider.client.storage.from("covers")
+        supabaseClient.storage.from("covers")
             .upload(path, imageBytes) {
                 upsert = true
             }
 
-        val publicUrl = SupabaseClientProvider.client.storage.from("covers")
+        val publicUrl = supabaseClient.storage.from("covers")
             .publicUrl(path)
 
-        SupabaseClientProvider.client.postgrest["groups"].update(
+        supabaseClient.postgrest["groups"].update(
             buildJsonObject { put("cover_url", publicUrl) }
         ) {
             filter { eq("id" to groupId) }

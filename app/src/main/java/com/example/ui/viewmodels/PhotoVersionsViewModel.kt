@@ -1,42 +1,49 @@
 package com.example.ui.viewmodels
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.Photo
 import com.example.data.remote.PhotoRepository
 import com.example.util.UiEvent
 import com.example.util.UiState
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
 
-class PhotoVersionsViewModel : ViewModel() {
-    private val photoRepo = PhotoRepository()
+data class PhotoVersionsUiState(
+    val versions: UiState<List<Photo>> = UiState.Empty,
+    val currentActiveVersionId: String? = null,
+    val canManageVersions: Boolean = false
+)
 
-    var versionsState by mutableStateOf<UiState<List<Photo>>>(UiState.Empty)
-        private set
-    var currentActiveVersionId by mutableStateOf<String?>(null)
-        private set
-    var canManageVersions by mutableStateOf(false)
-        private set
+@HiltViewModel
+class PhotoVersionsViewModel @Inject constructor(
+    private val photoRepo: PhotoRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PhotoVersionsUiState())
+    val uiState: StateFlow<PhotoVersionsUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
     fun fetchVersions(photoId: String, isAdmin: Boolean = false) {
-        canManageVersions = isAdmin
         viewModelScope.launch {
-            versionsState = UiState.Loading
+            _uiState.value = _uiState.value.copy(versions = UiState.Loading, canManageVersions = isAdmin)
             photoRepo.getPhotoVersions(photoId)
                 .onSuccess { versions ->
                     val sorted = versions.sortedByDescending { it.createdAt }
-                    versionsState = UiState.Success(sorted)
+                    _uiState.value = _uiState.value.copy(versions = UiState.Success(sorted))
                 }
-                .onFailure {
-                    versionsState = UiState.Error(it.message ?: "Failed to load versions")
+                .onFailure { e ->
+                    Timber.w(e, "Failed to load versions for $photoId")
+                    _uiState.value = _uiState.value.copy(versions = UiState.Error(e.message ?: "Failed to load versions"))
                 }
         }
     }
@@ -45,7 +52,7 @@ class PhotoVersionsViewModel : ViewModel() {
         viewModelScope.launch {
             photoRepo.setActiveVersion(photoId, versionId)
                 .onSuccess {
-                    currentActiveVersionId = versionId
+                    _uiState.value = _uiState.value.copy(currentActiveVersionId = versionId)
                     _events.send(
                         UiEvent.ShowSnackbar(
                             if (versionId == null) "Original version restored"
@@ -53,9 +60,14 @@ class PhotoVersionsViewModel : ViewModel() {
                         )
                     )
                 }
-                .onFailure {
-                    _events.send(UiEvent.ShowSnackbar(it.message ?: "Failed to set version"))
+                .onFailure { e ->
+                    Timber.w(e, "Failed to set active version")
+                    _events.send(UiEvent.ShowSnackbar(e.message ?: "Failed to set version"))
                 }
         }
+    }
+
+    fun clearVersionState() {
+        _uiState.value = PhotoVersionsUiState()
     }
 }
