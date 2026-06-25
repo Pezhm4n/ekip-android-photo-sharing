@@ -1,100 +1,170 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.example.ui.components.CustomTopBar
+import coil.request.ImageRequest
+import com.example.data.model.Photo
+import com.example.ui.components.EkipEmptyState
 import com.example.ui.theme.EkipTheme
-import com.example.localization.Strings
-import com.example.localization.localizedString
-import com.example.R
+import com.example.ui.viewmodels.PhotoVersionsViewModel
+import com.example.util.UiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhotoVersionsView(isPersian: Boolean, activeVersion: Int, onVersionSelect: (Int) -> Unit, onBack: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        CustomTopBar(title = localizedString(R.string.photo_versions_title, isPersian), actionText = "", onBack = onBack, onActionClick = {})
-        Column(modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
-            // Live filtered photo preview
-            val matrix = remember(activeVersion) {
-                ColorMatrix().apply {
-                    if (activeVersion == 3) setToSaturation(0f) // Black & White
+fun PhotoVersionsView(
+    isPersian: Boolean,
+    photoId: String,
+    isAdmin: Boolean = false,
+    onBack: () -> Unit,
+    viewModel: PhotoVersionsViewModel = viewModel()
+) {
+    LaunchedEffect(photoId) {
+        viewModel.fetchVersions(photoId, isAdmin)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(EkipTheme.colors.background)
+    ) {
+        TopAppBar(
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (isPersian) "بازگشت" else "Back",
+                        tint = EkipTheme.colors.t1
+                    )
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(272.dp)
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                AsyncImage(
-                    model = "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400",
-                    contentDescription = "Version",
-                    contentScale = ContentScale.Crop,
-                    colorFilter = ColorFilter.colorMatrix(matrix),
-                    modifier = Modifier.fillMaxSize()
+            },
+            title = {
+                Text(
+                    text = if (isPersian) "ورژن‌ها" else "Versions",
+                    fontWeight = FontWeight.Bold,
+                    color = EkipTheme.colors.t1
                 )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = EkipTheme.colors.background
+            )
+        )
+
+        when (val state = viewModel.versionsState) {
+            is UiState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = when (activeVersion) {
-                            1 -> "v1 · " + Strings.original.get(isPersian)
-                            2 -> "v2 · " + Strings.cropped.get(isPersian)
-                            else -> "v3 · " + Strings.bwFilter.get(isPersian)
-                        },
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        text = if (isPersian) "در حال بارگذاری..." else "Loading...",
+                        color = EkipTheme.colors.t3
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(localizedString(R.string.photo_versions_count, isPersian, 3), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EkipTheme.colors.t3)
-            Spacer(modifier = Modifier.height(12.dp))
 
-            // Version scroll thumbnails
-            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                VersionThumbnail(activeVersion == 1, title = "v1 · " + Strings.original.get(isPersian), author = "Ali · Jun 15", onClick = { onVersionSelect(1) })
-                VersionThumbnail(activeVersion == 2, title = "v2 · " + Strings.cropped.get(isPersian), author = "Sara · Jun 16", onClick = { onVersionSelect(2) }, applyGrayscale = false)
-                VersionThumbnail(activeVersion == 3, title = "v3 · " + Strings.bwFilter.get(isPersian), author = "Reza · Jun 16", onClick = { onVersionSelect(3) }, applyGrayscale = true)
+            is UiState.Empty -> {
+                EkipEmptyState(
+                    emoji = "📸",
+                    title = if (isPersian) "بدون ورژن" else "No Versions",
+                    description = if (isPersian) "این عکس ورژن دیگری ندارد" else "This photo has no other versions",
+                    isPersian = isPersian
+                )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            // Detail info card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = EkipTheme.colors.card),
-                border = BorderStroke(1.dp, EkipTheme.colors.sep)
-            ) {
-                Column(modifier = Modifier.padding(16.dp, 18.dp)) {
-                    Text(Strings.original.get(isPersian), color = EkipTheme.colors.t1, fontWeight = FontWeight.Bold)
-                    Divider(color = EkipTheme.colors.sep, modifier = Modifier.padding(vertical = 10.dp))
-                    Text(
-                        localizedString(R.string.photo_versions_desc, isPersian),
-                        fontSize = 13.sp,
-                        color = EkipTheme.colors.t2,
-                        lineHeight = 18.sp
-                    )
+            is UiState.Error -> {
+                EkipEmptyState(
+                    emoji = "⚠️",
+                    title = if (isPersian) "خطا" else "Error",
+                    description = state.message,
+                    isPersian = isPersian
+                )
+            }
+
+            is UiState.Success -> {
+                val versions = state.data
+                val activeVersionId = viewModel.currentActiveVersionId
+                val canManage = viewModel.canManageVersions
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(versions, key = { it.id }) { version ->
+                        VersionCard(
+                            isPersian = isPersian,
+                            version = version,
+                            isActive = version.id == activeVersionId,
+                            canManage = canManage,
+                            onSetActive = { viewModel.setActiveVersion(photoId, version.id) }
+                        )
+                    }
+
+                    // Restore original option
+                    if (activeVersionId != null) {
+                        item {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = { viewModel.setActiveVersion(photoId, null) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EkipTheme.colors.sep,
+                                    contentColor = EkipTheme.colors.t1
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = if (isPersian) "بازگردانی نسخه اصلی" else "Restore Original",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
+                    }
                 }
             }
         }
@@ -102,29 +172,89 @@ fun PhotoVersionsView(isPersian: Boolean, activeVersion: Int, onVersionSelect: (
 }
 
 @Composable
-fun VersionThumbnail(isActive: Boolean, title: String, author: String, onClick: () -> Unit, applyGrayscale: Boolean = false) {
-    Column(
-        modifier = Modifier
-            .width(96.dp)
-            .clickable { onClick() }
+fun VersionCard(
+    isPersian: Boolean,
+    version: Photo,
+    isActive: Boolean,
+    canManage: Boolean,
+    onSetActive: () -> Unit
+) {
+    val context = LocalContext.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isActive) EkipTheme.colors.card else EkipTheme.colors.bg2
+        )
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .height(76.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(BorderStroke(if (isActive) 2.5.dp else 0.dp, EkipTheme.colors.t1), RoundedCornerShape(12.dp))
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            // Thumbnail
             AsyncImage(
-                model = "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=100",
-                contentDescription = "Thumb",
+                model = ImageRequest.Builder(context)
+                    .data(version.url ?: version.storagePath)
+                    .crossfade(300)
+                    .build(),
+                contentDescription = if (isPersian) "ورژن عکس" else "Photo version",
                 contentScale = ContentScale.Crop,
-                colorFilter = if (applyGrayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(EkipTheme.colors.bg3)
             )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Info
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Version ${version.id.take(8)}",
+                    color = EkipTheme.colors.t1,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = version.createdAt ?: "",
+                    color = EkipTheme.colors.t3,
+                    fontSize = 12.sp
+                )
+
+                if (isActive) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (isPersian) "فعال" else "Active",
+                        color = EkipTheme.colors.green,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            // Set Active button (only if can manage and not already active)
+            if (canManage && !isActive) {
+                Button(
+                    onClick = onSetActive,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EkipTheme.colors.blue
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (isPersian) "فعال کردن" else "Set Active",
+                        color = EkipTheme.colors.t1,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
-        Spacer(modifier = Modifier.height(5.dp))
-        Text(title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (isActive) EkipTheme.colors.t1 else EkipTheme.colors.t3)
-        Text(author, fontSize = 9.sp, color = EkipTheme.colors.t3)
     }
 }

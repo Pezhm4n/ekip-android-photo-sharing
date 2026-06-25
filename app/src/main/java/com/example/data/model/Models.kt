@@ -173,12 +173,16 @@ data class GroupMember(
     val username: String = "",
     @SerialName("avatar_url")
     val avatarUrl: String? = null,
+    @SerialName("avatar_letter")
+    val avatarLetter: String = "",
     @SerialName("avatar_color")
     val avatarColor: Int? = null,
-    val role: String = "member", // "admin" or "member"
+    val role: String = "member", // "admin", "creator", or "member"
     val status: String = "active", // "active" or "pending_approval"
     @SerialName("can_invite")
     val canInvite: Boolean = false,
+    @SerialName("can_create_albums")
+    val canCreateAlbums: Boolean = false,
     @SerialName("can_delete_others")
     val canDeleteOthers: Boolean = false,
     @SerialName("joined_at")

@@ -257,6 +257,26 @@ class GroupRepository {
         }
     }
 
+    /**
+     * Transfer group ownership to another member.
+     * Only the current owner can call this. Handles P0002 (group not found) and P0001 (permission denied).
+     */
+    suspend fun transferOwnership(groupId: String, newOwnerId: String): Result<Unit> = runCatching {
+        try {
+            SupabaseClientProvider.client.postgrest.rpc("transfer_group_ownership", buildJsonObject {
+                put("p_group_id", groupId)
+                put("p_new_owner_id", newOwnerId)
+            })
+        } catch (e: Exception) {
+            val msg = when {
+                e.message?.contains("P0002") == true -> "Group not found"
+                e.message?.contains("P0001") == true -> "Only the current owner can transfer ownership"
+                else -> e.message ?: "Transfer failed"
+            }
+            throw Exception(msg)
+        }
+    }
+
     suspend fun fetchUserGroups(userId: String): Result<List<GroupWithMembers>> = runCatching {
         // First get group IDs where user is active member
         val memberships = SupabaseClientProvider.client.postgrest["group_members"].select {

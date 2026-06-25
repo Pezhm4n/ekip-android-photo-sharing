@@ -11,9 +11,12 @@ import com.example.data.remote.GroupRepository
 import com.example.data.remote.SupabaseClientProvider
 import com.example.util.UiEvent
 import com.example.util.UiState
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel() {
     private val groupRepo = GroupRepository()
@@ -161,6 +164,64 @@ class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewMod
             members.filter {
                 it.displayName.contains(searchQuery, ignoreCase = true) ||
                 it.username.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
+
+    // ── Permission Toggles ──────────────────────────────────────────────
+
+    fun toggleInvitePermission(groupId: String, userId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                SupabaseClientProvider.client.postgrest["group_members"].update(
+                    buildJsonObject { put("can_invite", enabled) }
+                ) {
+                    eq("group_id", groupId)
+                    eq("user_id", userId)
+                }
+            }.onSuccess {
+                fetchMembers()
+                _events.send(UiEvent.ShowSnackbar(
+                    if (enabled) "دسترسی دعوت اعطا شد" else "دسترسی دعوت لغو شد"
+                ))
+            }.onFailure {
+                _events.send(UiEvent.ShowSnackbar(it.message ?: "خطا در بروزرسانی دسترسی"))
+            }
+        }
+    }
+
+    fun toggleAlbumCreationPermission(groupId: String, userId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                SupabaseClientProvider.client.postgrest["group_members"].update(
+                    buildJsonObject { put("can_create_albums", enabled) }
+                ) {
+                    eq("group_id", groupId)
+                    eq("user_id", userId)
+                }
+            }.onSuccess {
+                fetchMembers()
+                _events.send(UiEvent.ShowSnackbar("دسترسی ساخت آلبوم بروزرسانی شد"))
+            }.onFailure {
+                _events.send(UiEvent.ShowSnackbar(it.message ?: "خطا"))
+            }
+        }
+    }
+
+    fun toggleDeletePermission(groupId: String, userId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                SupabaseClientProvider.client.postgrest["group_members"].update(
+                    buildJsonObject { put("can_delete_others", enabled) }
+                ) {
+                    eq("group_id", groupId)
+                    eq("user_id", userId)
+                }
+            }.onSuccess {
+                fetchMembers()
+                _events.send(UiEvent.ShowSnackbar("دسترسی حذف بروزرسانی شد"))
+            }.onFailure {
+                _events.send(UiEvent.ShowSnackbar(it.message ?: "خطا"))
             }
         }
     }

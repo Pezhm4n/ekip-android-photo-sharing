@@ -11,8 +11,8 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 class PhotoRepository {
 
@@ -271,6 +271,85 @@ class PhotoRepository {
             }
             throw e
         }
+    }
+
+    // ──────────────────────────────────────────────
+    // Versioning, Tagging & Ownership methods
+    // ──────────────────────────────────────────────
+
+    /**
+     * Fork a photo — create a new version (child) linked to a parent.
+     * Used when a user edits a photo and saves as a new version.
+     */
+    suspend fun forkPhoto(parentPhotoId: String, editedStoragePath: String, editMetadata: JsonObject): Result<Photo> = runCatching {
+        val newId = java.util.UUID.randomUUID().toString()
+        val parent = SupabaseClientProvider.client.postgrest["photos"].select { eq("id", parentPhotoId) }.decodeList<Map<String, String>>().firstOrNull()
+            ?: throw Exception("Original photo not found")
+
+        SupabaseClientProvider.client.postgrest["photos"].insert(buildJsonObject {
+            put("id", newId)
+            put("album_id", parent["album_id"] ?: "")
+            put("group_id", parent["group_id"] ?: "")
+            put("storage_path", editedStoragePath)
+            put("uploaded_by", SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: "")
+            put("parent_id", parentPhotoId)
+            put("visibility_mode", parent["visibility_mode"] ?: "all_members")
+            put("edit_metadata", editMetadata.toString())
+        })
+        SupabaseClientProvider.client.postgrest["photos"].select { eq("id", newId) }.decodeSingle<Photo>()
+    }
+
+    /**
+     * Set the active version for a photo. If versionId is null, restores the original.
+     * Calls the RPC set_active_version which updates the photo's active_version_id.
+     */
+    suspend fun setActiveVersion(photoId: String, versionId: String?): Result<Unit> = runCatching {
+        SupabaseClientProvider.client.postgrest.rpc("set_active_version", buildJsonObject {
+            put("p_photo_id", photoId)
+            put("p_version_id", versionId)
+        })
+    }
+
+    /**
+     * Tag a user in a photo. Inserts into photo_tags table.
+     * Handles RLS violations (42501) and permission errors (P0001).
+     */
+    suspend fun tagUserInPhoto(photoId: String, targetUserId: String): Result<Unit> = runCatching {
+        try {
+            SupabaseClientProvider.client.postgrest["photo_tags"].insert(buildJsonObject {
+                put("photo_id", photoId)
+                put("user_id", targetUserId)
+                put("tagged_by", SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: "")
+            })
+        } catch (e: Exception) {
+            if (e.message?.contains("42501") == true) {
+                throw Exception("Cannot tag this user: the photo's visibility settings prevent it")
+            }
+            if (e.message?.contains("P0001") == true) {
+                throw Exception("Permission denied: you cannot tag users in this photo")
+            }
+            throw e
+        }
+    }
+
+    /**
+     * Get all versions (child photos) for a given photo, ordered by newest first.
+     * Queries from v_photo_feed view filtered by parent_id.
+     */
+    suspend fun getPhotoVersions(photoId: String): Result<List<Photo>> = runCatching {
+        SupabaseClientProvider.client.postgrest["v_photo_feed"].select {
+            eq("parent_id", photoId)
+            order("created_at", Order.DESCENDING)
+        }.decodeList<Photo>()
+    }
+
+    /**
+     * Get the list of user IDs who can see a photo when visibility_mode is "select_members".
+     * Queries the photo_visibility table.
+     */
+    suspend fun getPhotoVisibilityMembers(photoId: String): Result<List<String>> = runCatching {
+        SupabaseClientProvider.client.postgrest["photo_visibility"].select { eq("photo_id", photoId) }
+            .decodeList<Map<String, String>>().map { it["user_id"] ?: "" }
     }
 
     @kotlinx.serialization.Serializable
