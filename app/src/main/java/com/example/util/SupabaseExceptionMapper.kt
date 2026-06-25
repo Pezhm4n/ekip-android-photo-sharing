@@ -1,5 +1,8 @@
 package com.example.util
 
+import com.example.di.TelemetryManager
+import timber.log.Timber
+
 /**
  * Sealed interface representing all possible errors in the Ekip app.
  * Provides a typed way to handle errors across ViewModels and UI.
@@ -40,6 +43,45 @@ sealed interface EkipError {
  *     .mapError { mapSupabaseException(it) }
  * ```
  */
+object SupabaseExceptionMapper {
+
+    private var telemetry: TelemetryManager? = null
+
+    /**
+     * Initialize the mapper with a [TelemetryManager] instance for error reporting.
+     * Called once from [com.example.EkipApplication.onCreate].
+     */
+    fun init(telemetryManager: TelemetryManager) {
+        telemetry = telemetryManager
+        Timber.d("SupabaseExceptionMapper initialized with TelemetryManager")
+    }
+
+    /**
+     * Maps a [Throwable] to a typed [EkipError], logging via TelemetryManager.
+     */
+    fun map(error: Throwable): EkipError {
+        val mapped = mapSupabaseException(error)
+        telemetry?.let { tm ->
+            tm.logEkipError("Mapper", mapped, error)
+        }
+        return mapped
+    }
+
+    /**
+     * Converts [EkipError] to a user-friendly bilingual display string.
+     */
+    fun toUserMessage(error: EkipError): String = when (error) {
+        is EkipError.Network -> "خطای شبکه | Network error: ${error.message}"
+        is EkipError.Auth -> "خطای احراز هویت | Auth error: ${error.message}"
+        is EkipError.Validation -> "خطای اعتبارسنجی | Validation: ${error.message}"
+        is EkipError.Permission -> "دسترسی محدود | Permission denied: ${error.message}"
+        is EkipError.NotFound -> "یافت نشد | Not found: ${error.message}"
+        is EkipError.Database -> "خطای پایگاه داده | Database error: ${error.message}"
+        is EkipError.Storage -> "خطای ذخیره‌سازی | Storage error: ${error.message}"
+        is EkipError.Unknown -> "خطای ناشناخته | Unknown error: ${error.message}"
+    }
+}
+
 fun mapSupabaseException(error: Throwable): EkipError {
     val msg = error.message ?: ""
 
