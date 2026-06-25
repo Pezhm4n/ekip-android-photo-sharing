@@ -35,7 +35,7 @@ data class CommentItem(
 )
 
 enum class Screen {
-    Onboarding, Home, GroupInterior, AlbumGrid, PhotoDetail, Upload, Members, Explore, Notifications, Profile, GroupSettings, PhotoVersions
+    Onboarding, Login, Register, Home, GroupInterior, AlbumGrid, PhotoDetail, Upload, Members, Explore, Notifications, Profile, GroupSettings, PhotoVersions
 }
 
 enum class SheetType {

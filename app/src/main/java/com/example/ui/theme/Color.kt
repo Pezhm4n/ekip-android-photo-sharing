@@ -5,31 +5,32 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// Raw design tokens from high-fidelity design specification
-val BgColor = Color(0xFFF8F8F8)
-val Bg2Color = Color(0xFFF0F0F0)
-val Bg3Color = Color(0xFFE8E8E8)
-val CardColor = Color(0xFFFFFFFF)
+// ---------- Core Palette ----------
+private val BgColor = Color(0xFFF8F6F2)
+private val Bg2Color = Color(0xFFF2EFE9)
+private val Bg3Color = Color(0xFFE8E4DC)
+private val CardColor = Color(0xFFFFFFFF)
 
-val T1Color = Color(0xFF0A0A0A)
-val T2Color = Color(0xFF5A5A5A)
-val T3Color = Color(0xFFA0A0A0)
-val T4Color = Color(0xFFD0D0D0)
+private val T1Color = Color(0xFF1D1B1A)
+private val T2Color = Color(0xFF6B6660)
+private val T3Color = Color(0xFFA59F96)
+private val T4Color = Color(0xFFD0CAC0)
 
-val SepColor = Color(0x12000000)   // rgba(0,0,0,0.07) -> ~7% alpha
-val Sep2Color = Color(0x1F000000)  // rgba(0,0,0,0.12) -> ~12% alpha
+private val SepColor = Color(0xFFE8E4DC)
+private val Sep2Color = Color(0xFF6B6660)
 
-val BlueAccent = Color(0xFF007AFF)
-val GreenAccent = Color(0xFF34C759)
-val RedAccent = Color(0xFFFF3B30)
-val OrangeAccent = Color(0xFFFF9500)
+private val BlueAccent = Color(0xFF4D96FF)
+private val GreenAccent = Color(0xFF34C759)
+private val RedAccent = Color(0xFFFF3B30)
+private val OrangeAccent = Color(0xFFFF9500)
 
-val FillElement = Color(0xFF0A0A0A)
-val FillElementText = Color(0xFFFFFFFF)
+private val FillElement = Color(0xFF1D1B1A)
+private val FillElementText = Color(0xFFF8F6F2)
 
 /**
- * Custom semantic color palette that isn't native to standard Material 3 ColorScheme.
- * This holds our precise CSS design tokens.
+ * Ekip design‑system colours.
+ * Every composable MUST reference its colours through `EkipTheme.colors.*`
+ * so that dark‑theme swapping is automatic.
  */
 @Immutable
 data class EkipColors(
@@ -50,30 +51,37 @@ data class EkipColors(
     val fill: Color = FillElement,
     val fillText: Color = FillElementText,
     val isLight: Boolean = true
-)
+) {
+    /** Semantic alias – surface = card */
+    val surface: Color get() = card
+    /** Semantic alias – background = bg */
+    val background: Color get() = bg
+    /** Semantic alias – primary = blue */
+    val primary: Color get() = blue
+    /** Semantic alias – onPrimary = fillText */
+    val onPrimary: Color get() = fillText
+    /** Semantic alias – error = red */
+    val error: Color get() = red
+}
 
 /**
  * Dedicated gradients object holding linear gradient brushes configured
  * based on CSS specification (correct angles and colors).
  */
-@Immutable
 data class EkipGradients(
-    // cv1: 160 degrees from #BFC4C8 to #A8ADB2
     val cv1: Brush = Brush.linearGradient(
-        colors = listOf(Color(0xFFBFC4C8), Color(0xFFA8ADB2)),
-        start = Offset(0.15f, 0.0f),
-        end = Offset(0.85f, 1.0f)
+        colors = listOf(Color(0xFFF8F6F2), Color(0xFFF2EFE9)),
+        start = Offset(0f, 0f),
+        end = Offset(0f, Float.POSITIVE_INFINITY)
     ),
-    // cv2: 145 degrees from #C8C2BA to #B0AAA2
     val cv2: Brush = Brush.linearGradient(
-        colors = listOf(Color(0xFFC8C2BA), Color(0xFFB0AAA2)),
-        start = Offset(0.28f, 0.0f),
-        end = Offset(0.72f, 1.0f)
+        colors = listOf(Color(0xFF1D1B1A), Color(0xFF6B6660)),
+        start = Offset(0f, 0f),
+        end = Offset(0f, Float.POSITIVE_INFINITY)
     ),
-    // cv3: 150 degrees from #C4CCCA to #ADB5B3
     val cv3: Brush = Brush.linearGradient(
-        colors = listOf(Color(0xFFC4CCCA), Color(0xFFADB5B3)),
-        start = Offset(0.25f, 0.0f),
-        end = Offset(0.75f, 1.0f)
+        colors = listOf(Color(0xFFA59F96), Color(0xFF6B6660)),
+        start = Offset(Float.POSITIVE_INFINITY, 0f),
+        end = Offset(0f, 0f)
     )
 )
