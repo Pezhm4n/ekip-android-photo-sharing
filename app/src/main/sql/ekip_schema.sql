@@ -1,12 +1,13 @@
 -- ============================================================================
--- Ekip — Supabase SQL Schema
--- Run this entire script in the Supabase SQL Editor to set up the database.
+-- Ekip — Supabase SQL Schema (Master Consolidated Version)
+-- Run this entire script in the Supabase SQL Editor to set up/reset the database.
 -- ============================================================================
 
 -- ── 1. EXTENSIONS ─────────────────────────────────────────────────────────
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
 -- ── 2. TABLES ─────────────────────────────────────────────────────────────
 
@@ -19,6 +20,7 @@ CREATE TABLE profiles (
     bio TEXT NOT NULL DEFAULT '',
     avatar_url TEXT,
     avatar_color INT,
+    avatar_letter TEXT NOT NULL DEFAULT '',
     language_pref TEXT NOT NULL DEFAULT 'en',
     fcm_token TEXT,
     username_changed_at TIMESTAMPTZ,
@@ -32,10 +34,11 @@ CREATE TABLE groups (
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     cover_url TEXT,
-    visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
+    is_public BOOLEAN NOT NULL DEFAULT FALSE,
+    group_code TEXT UNIQUE,
     member_count INT NOT NULL DEFAULT 0,
     photo_count INT NOT NULL DEFAULT 0,
-    owner_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    creator_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -171,8 +174,8 @@ CREATE INDEX idx_profiles_fcm_token ON profiles(fcm_token);
 CREATE INDEX idx_profiles_created_at ON profiles(created_at DESC);
 
 -- groups
-CREATE INDEX idx_groups_owner_id ON groups(owner_id);
-CREATE INDEX idx_groups_visibility ON groups(visibility);
+CREATE INDEX idx_groups_creator_id ON groups(creator_id);
+CREATE INDEX idx_groups_is_public ON groups(is_public);
 CREATE INDEX idx_groups_created_at ON groups(created_at DESC);
 CREATE INDEX idx_groups_name_trgm ON groups USING GIN (name gin_trgm_ops);
 
@@ -223,6 +226,19 @@ CREATE INDEX idx_photo_visibility_photo_id ON photo_visibility(photo_id);
 
 -- ── 4. VIEWS ──────────────────────────────────────────────────────────────
 
+-- Ensure we clean up any previous view definitions to prevent name/type mismatch errors
+DROP VIEW IF EXISTS public.v_group_members_with_profiles CASCADE;
+DROP VIEW IF EXISTS public.v_comments CASCADE;
+DROP VIEW IF EXISTS public.v_photo_feed CASCADE;
+DROP VIEW IF EXISTS public.v_explore_groups CASCADE;
+DROP VIEW IF EXISTS public.v_album_with_cover CASCADE;
+
+DROP VIEW IF EXISTS v_group_members_with_profiles CASCADE;
+DROP VIEW IF EXISTS v_comments CASCADE;
+DROP VIEW IF EXISTS v_photo_feed CASCADE;
+DROP VIEW IF EXISTS v_explore_groups CASCADE;
+DROP VIEW IF EXISTS v_album_with_cover CASCADE;
+
 -- 4.1 v_album_with_cover
 CREATE OR REPLACE VIEW v_album_with_cover AS
 SELECT
@@ -237,23 +253,25 @@ FROM albums a;
 -- 4.2 v_explore_groups
 CREATE OR REPLACE VIEW v_explore_groups AS
 SELECT
-    g.id,
+    g.id AS group_id,
     g.name,
     g.description,
     g.cover_url,
-    g.visibility,
-    g.member_count,
-    g.photo_count,
-    g.owner_id,
+    g.is_public,
+    g.creator_id,
     p.display_name AS owner_display_name,
     p.avatar_url AS owner_avatar_url,
-    (g.member_count * 1.0 + g.photo_count * 0.5) AS popularity_score,
+    'General' AS category,
+    (SELECT COUNT(DISTINCT gm.user_id) FROM public.group_members gm WHERE gm.group_id = g.id AND gm.status = 'active') AS member_count,
+    (
+        (SELECT COUNT(DISTINCT gm.user_id) FROM public.group_members gm WHERE gm.group_id = g.id AND gm.status = 'active') +
+        (SELECT COUNT(ph.id) FROM public.photos ph WHERE ph.group_id = g.id AND ph.created_at >= NOW() - INTERVAL '7 days') * 2
+    )::DOUBLE PRECISION AS popularity_score,
     g.created_at,
     g.updated_at
 FROM groups g
-LEFT JOIN profiles p ON p.id = g.owner_id
-WHERE g.visibility = 'public'
-ORDER BY popularity_score DESC;
+LEFT JOIN profiles p ON p.id = g.creator_id
+WHERE g.is_public = TRUE;
 
 -- 4.3 v_photo_feed
 CREATE OR REPLACE VIEW v_photo_feed AS
@@ -279,6 +297,41 @@ SELECT
         p.storage_path
     ) AS display_path
 FROM photos p;
+
+-- 4.4 v_group_members_with_profiles
+CREATE OR REPLACE VIEW public.v_group_members_with_profiles AS
+SELECT 
+    gm.id,
+    gm.group_id,
+    gm.user_id,
+    gm.role,
+    gm.status,
+    gm.can_invite,
+    gm.can_create_albums,
+    gm.can_delete_others,
+    gm.joined_at,
+    p.display_name,
+    p.username,
+    p.avatar_url,
+    p.avatar_color,
+    p.avatar_letter
+FROM public.group_members gm
+LEFT JOIN public.profiles p ON gm.user_id = p.id;
+
+-- 4.5 v_comments
+CREATE OR REPLACE VIEW public.v_comments AS
+SELECT
+    c.id,
+    c.photo_id,
+    c.user_id,
+    p.display_name,
+    p.avatar_url,
+    p.avatar_letter,
+    p.avatar_color,
+    c.content,
+    c.created_at
+FROM public.comments c
+LEFT JOIN public.profiles p ON c.user_id = p.id;
 
 -- ── 5. FUNCTIONS (RPC) ────────────────────────────────────────────────────
 
@@ -349,7 +402,7 @@ DECLARE
     v_is_member BOOLEAN;
 BEGIN
     -- Get current owner
-    SELECT owner_id INTO v_old_owner_id FROM groups WHERE id = p_group_id;
+    SELECT creator_id INTO v_old_owner_id FROM groups WHERE id = p_group_id;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Group not found' USING ERRCODE = 'P0002';
@@ -371,7 +424,7 @@ BEGIN
     END IF;
 
     -- Transfer ownership
-    UPDATE groups SET owner_id = p_new_owner_id WHERE id = p_group_id;
+    UPDATE groups SET creator_id = p_new_owner_id WHERE id = p_group_id;
 
     -- Update roles
     UPDATE group_members SET role = 'member' WHERE group_id = p_group_id AND user_id = v_old_owner_id;
@@ -530,15 +583,58 @@ CREATE OR REPLACE FUNCTION create_default_album()
 RETURNS TRIGGER AS $$
 BEGIN
     INSERT INTO albums (group_id, title, description, is_default)
-    VALUES (NEW.id, 'General', 'Default album for all photos', TRUE);
+    VALUES (NEW.id, 'عمومی | General', 'آلبوم پیش‌فرض برای همه عکس‌ها | Default album for all photos', TRUE);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 5.12 fn_add_creator_as_member
+CREATE OR REPLACE FUNCTION fn_add_creator_as_member()
+RETURNS TRIGGER AS $$
+BEGIN
+    INSERT INTO group_members (
+        group_id,
+        user_id,
+        role,
+        status,
+        can_invite,
+        can_create_albums,
+        can_delete_others
+    ) VALUES (
+        NEW.id,
+        NEW.creator_id,
+        'creator',
+        'active',
+        TRUE,
+        TRUE,
+        TRUE
+    );
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ── 6. TRIGGERS ───────────────────────────────────────────────────────────
 
--- Auto-create default album when a group is created
-CREATE TRIGGER trg_create_default_album
+-- Clean up any previous triggers to prevent duplicate trigger errors
+DROP TRIGGER IF EXISTS trg_create_default_album ON groups;
+DROP TRIGGER IF EXISTS trg_t3_creator_auto_member ON groups;
+DROP TRIGGER IF EXISTS trg_t4_default_album ON groups;
+DROP TRIGGER IF EXISTS trg_increment_photo_count ON photos;
+DROP TRIGGER IF EXISTS trg_decrement_photo_count ON photos;
+DROP TRIGGER IF EXISTS trg_increment_member_count ON group_members;
+DROP TRIGGER IF EXISTS trg_decrement_member_count ON group_members;
+DROP TRIGGER IF EXISTS trg_profiles_updated_at ON profiles;
+DROP TRIGGER IF EXISTS trg_groups_updated_at ON groups;
+DROP TRIGGER IF EXISTS trg_albums_updated_at ON albums;
+
+-- Auto-add creator as group member (Fires first alphabetically: trg_t3)
+CREATE TRIGGER trg_t3_creator_auto_member
+    AFTER INSERT ON groups
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_add_creator_as_member();
+
+-- Auto-create default album when a group is created (Fires second alphabetically: trg_t4)
+CREATE TRIGGER trg_t4_default_album
     AFTER INSERT ON groups
     FOR EACH ROW
     EXECUTE FUNCTION create_default_album();
@@ -592,8 +688,86 @@ CREATE TRIGGER trg_albums_updated_at
 
 -- ── 7. ROW LEVEL SECURITY (RLS) ──────────────────────────────────────────
 
+-- 7.0 RLS HELPERS
+CREATE OR REPLACE FUNCTION public.fn_is_active_member(p_group_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = p_group_id
+          AND user_id  = auth.uid()
+          AND status   = 'active'
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fn_is_admin_or_creator(p_group_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = p_group_id
+          AND user_id  = auth.uid()
+          AND status   = 'active'
+          AND role IN ('admin', 'creator')
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fn_can_view_photo(p_photo_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.photos ph
+        JOIN public.groups g ON g.id = ph.group_id
+        LEFT JOIN public.group_members gm
+            ON gm.group_id = g.id
+            AND gm.user_id = auth.uid()
+            AND gm.status  = 'active'
+        WHERE ph.id = p_photo_id
+          AND (g.is_public = TRUE OR gm.user_id IS NOT NULL)
+          AND (
+              ph.visibility_mode = 'all_members'
+              OR (
+                  ph.visibility_mode = 'select_members'
+                  AND EXISTS (
+                      SELECT 1 FROM public.photo_visibility pv
+                      WHERE pv.photo_id = ph.id AND pv.user_id = auth.uid()
+                  )
+              )
+              OR (
+                  ph.visibility_mode = 'only_me'
+                  AND ph.uploaded_by = auth.uid()
+              )
+          )
+    );
+END;
+$$;
+
+
 -- 7.1 profiles
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own profile" ON profiles;
+DROP POLICY IF EXISTS "Users can view other profiles for search" ON profiles;
+DROP POLICY IF EXISTS "Users can update their own profile" ON profiles;
+DROP POLICY IF EXISTS "Users can insert their own profile" ON profiles;
 
 CREATE POLICY "Users can view their own profile"
     ON profiles FOR SELECT
@@ -615,51 +789,65 @@ CREATE POLICY "Users can insert their own profile"
 -- 7.2 groups
 ALTER TABLE groups ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view their groups" ON groups;
+DROP POLICY IF EXISTS "Authenticated users can create groups" ON groups;
+DROP POLICY IF EXISTS "Owner can update group" ON groups;
+DROP POLICY IF EXISTS "Owner can delete group" ON groups;
+
 CREATE POLICY "Members can view their groups"
     ON groups FOR SELECT
     USING (
-        auth.uid() = owner_id OR
-        EXISTS(SELECT 1 FROM group_members WHERE group_id = id AND user_id = auth.uid()) OR
-        visibility = 'public'
+        auth.uid() = creator_id OR
+        public.fn_is_active_member(id) OR
+        is_public = TRUE
     );
 
 CREATE POLICY "Authenticated users can create groups"
     ON groups FOR INSERT
-    WITH CHECK (auth.uid() = owner_id);
+    WITH CHECK (auth.uid() = creator_id);
 
 CREATE POLICY "Owner can update group"
     ON groups FOR UPDATE
-    USING (auth.uid() = owner_id)
-    WITH CHECK (auth.uid() = owner_id);
+    USING (auth.uid() = creator_id)
+    WITH CHECK (auth.uid() = creator_id);
 
 CREATE POLICY "Owner can delete group"
     ON groups FOR DELETE
-    USING (auth.uid() = owner_id);
+    USING (auth.uid() = creator_id);
 
 -- 7.3 group_members
 ALTER TABLE group_members ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view group members" ON group_members;
+DROP POLICY IF EXISTS "Users can join public groups" ON group_members;
+DROP POLICY IF EXISTS "Admins can manage members" ON group_members;
+DROP POLICY IF EXISTS "Users can leave groups" ON group_members;
+DROP POLICY IF EXISTS "Admins and creators can add members" ON group_members;
+
 CREATE POLICY "Members can view group members"
     ON group_members FOR SELECT
     USING (
-        EXISTS(SELECT 1 FROM group_members gm WHERE gm.group_id = group_id AND gm.user_id = auth.uid())
+        auth.uid() IS NOT NULL
     );
 
 CREATE POLICY "Users can join public groups"
     ON group_members FOR INSERT
     WITH CHECK (
-        EXISTS(SELECT 1 FROM groups WHERE id = group_id AND visibility = 'public')
+        EXISTS(SELECT 1 FROM groups WHERE id = group_id AND is_public = TRUE)
         AND user_id = auth.uid()
+    );
+
+CREATE POLICY "Admins and creators can add members"
+    ON group_members FOR INSERT
+    WITH CHECK (
+        public.fn_is_admin_or_creator(group_id) OR
+        (user_id = auth.uid() AND EXISTS(SELECT 1 FROM groups WHERE id = group_id AND is_public = TRUE))
     );
 
 CREATE POLICY "Admins can manage members"
     ON group_members FOR UPDATE
     USING (
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = group_id AND user_id = auth.uid()
-            AND role IN ('admin', 'creator')
-        )
+        public.fn_is_admin_or_creator(group_id)
     );
 
 CREATE POLICY "Users can leave groups"
@@ -669,154 +857,173 @@ CREATE POLICY "Users can leave groups"
 -- 7.4 albums
 ALTER TABLE albums ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view albums" ON albums;
+DROP POLICY IF EXISTS "Members can create albums" ON albums;
+DROP POLICY IF EXISTS "Admins can update albums" ON albums;
+DROP POLICY IF EXISTS "Admins can delete albums" ON albums;
+
 CREATE POLICY "Members can view albums"
     ON albums FOR SELECT
     USING (
-        EXISTS(SELECT 1 FROM group_members WHERE group_id = albums.group_id AND user_id = auth.uid())
+        public.fn_is_active_member(group_id)
     );
 
 CREATE POLICY "Members can create albums"
     ON albums FOR INSERT
     WITH CHECK (
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = albums.group_id AND user_id = auth.uid()
-            AND status = 'active' AND (role IN ('admin', 'creator') OR can_create_albums = TRUE)
-        )
+        public.fn_is_active_member(group_id)
     );
 
 CREATE POLICY "Admins can update albums"
     ON albums FOR UPDATE
     USING (
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = albums.group_id AND user_id = auth.uid()
-            AND role IN ('admin', 'creator')
-        )
+        public.fn_is_admin_or_creator(group_id)
     );
 
 CREATE POLICY "Admins can delete albums"
     ON albums FOR DELETE
     USING (
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = albums.group_id AND user_id = auth.uid()
-            AND role IN ('admin', 'creator')
-        )
+        public.fn_is_admin_or_creator(group_id)
     );
 
 -- 7.5 photos
 ALTER TABLE photos ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view photos" ON photos;
+DROP POLICY IF EXISTS "Users can upload photos" ON photos;
+DROP POLICY IF EXISTS "Uploader can update photo" ON photos;
+DROP POLICY IF EXISTS "Admins can delete photos" ON photos;
+
 CREATE POLICY "Members can view photos"
     ON photos FOR SELECT
     USING (
-        visibility_mode = 'all_members' AND
-        EXISTS(SELECT 1 FROM group_members WHERE group_id = photos.group_id AND user_id = auth.uid())
-        OR
-        visibility_mode = 'select_members' AND
-        EXISTS(SELECT 1 FROM photo_visibility WHERE photo_id = photos.id AND user_id = auth.uid())
-        OR
-        visibility_mode = 'only_me' AND uploaded_by = auth.uid()
-        OR
-        uploaded_by = auth.uid()
+        uploaded_by = auth.uid() OR
+        (
+            public.fn_is_active_member(group_id) AND
+            (
+                visibility_mode = 'all_members' OR
+                (
+                    visibility_mode = 'select_members' AND
+                    EXISTS (
+                        SELECT 1 FROM public.photo_visibility pv
+                        WHERE pv.photo_id = id AND pv.user_id = auth.uid()
+                    )
+                )
+            )
+        ) OR
+        (
+            EXISTS(SELECT 1 FROM groups WHERE id = group_id AND is_public = TRUE) AND
+            visibility_mode = 'all_members'
+        )
     );
 
 CREATE POLICY "Users can upload photos"
     ON photos FOR INSERT
     WITH CHECK (
         uploaded_by = auth.uid() AND
-        EXISTS(SELECT 1 FROM group_members WHERE group_id = photos.group_id AND user_id = auth.uid() AND status = 'active')
+        public.fn_is_active_member(group_id)
     );
 
 CREATE POLICY "Uploader can update photo"
     ON photos FOR UPDATE
-    USING (uploaded_by = auth.uid())
-    WITH CHECK (uploaded_by = auth.uid());
+    USING (
+        uploaded_by = auth.uid() OR
+        public.fn_is_admin_or_creator(group_id)
+    )
+    WITH CHECK (
+        uploaded_by = auth.uid() OR
+        public.fn_is_admin_or_creator(group_id)
+    );
 
 CREATE POLICY "Admins can delete photos"
     ON photos FOR DELETE
     USING (
         uploaded_by = auth.uid() OR
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = photos.group_id AND user_id = auth.uid()
-            AND (role IN ('admin', 'creator') OR can_delete_others = TRUE)
-        )
+        public.fn_is_admin_or_creator(group_id)
     );
 
 -- 7.6 photo_tags
 ALTER TABLE photo_tags ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Tagged users can see their tags" ON photo_tags;
+DROP POLICY IF EXISTS "Users can tag in their groups" ON photo_tags;
+
 CREATE POLICY "Tagged users can see their tags"
     ON photo_tags FOR SELECT
-    USING (user_id = auth.uid() OR tagged_by = auth.uid());
+    USING (public.fn_can_view_photo(photo_id));
 
 CREATE POLICY "Users can tag in their groups"
     ON photo_tags FOR INSERT
     WITH CHECK (
         tagged_by = auth.uid() AND
-        EXISTS(
-            SELECT 1 FROM photos p
-            JOIN group_members gm ON gm.group_id = p.group_id
-            WHERE p.id = photo_id AND gm.user_id = auth.uid() AND gm.status = 'active'
-        )
+        public.fn_is_active_member((SELECT group_id FROM photos WHERE id = photo_id))
     );
 
 -- 7.7 photo_versions
 ALTER TABLE photo_versions ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view versions" ON photo_versions;
+DROP POLICY IF EXISTS "Users can create versions" ON photo_versions;
+
 CREATE POLICY "Members can view versions"
     ON photo_versions FOR SELECT
     USING (
-        EXISTS(
-            SELECT 1 FROM photos p
-            JOIN group_members gm ON gm.group_id = p.group_id
-            WHERE p.id = photo_versions.photo_id AND gm.user_id = auth.uid()
-        )
+        public.fn_can_view_photo(photo_id)
     );
 
 CREATE POLICY "Users can create versions"
     ON photo_versions FOR INSERT
-    WITH CHECK (created_by = auth.uid());
+    WITH CHECK (
+        created_by = auth.uid() AND
+        public.fn_can_view_photo(photo_id)
+    );
 
 -- 7.8 comments
 ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view comments" ON comments;
+DROP POLICY IF EXISTS "Users can comment" ON comments;
+DROP POLICY IF EXISTS "Users can delete own comments" ON comments;
+
 CREATE POLICY "Members can view comments"
     ON comments FOR SELECT
     USING (
-        EXISTS(
-            SELECT 1 FROM photos p
-            JOIN group_members gm ON gm.group_id = p.group_id
-            WHERE p.id = comments.photo_id AND gm.user_id = auth.uid()
-        )
+        public.fn_can_view_photo(photo_id)
     );
 
 CREATE POLICY "Users can comment"
     ON comments FOR INSERT
-    WITH CHECK (user_id = auth.uid());
+    WITH CHECK (
+        user_id = auth.uid() AND
+        public.fn_can_view_photo(photo_id)
+    );
 
 CREATE POLICY "Users can delete own comments"
     ON comments FOR DELETE
-    USING (user_id = auth.uid());
+    USING (
+        user_id = auth.uid() OR
+        public.fn_is_admin_or_creator((SELECT group_id FROM photos WHERE id = photo_id))
+    );
 
 -- 7.9 likes
 ALTER TABLE likes ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view likes" ON likes;
+DROP POLICY IF EXISTS "Users can like" ON likes;
+DROP POLICY IF EXISTS "Users can unlike" ON likes;
+
 CREATE POLICY "Members can view likes"
     ON likes FOR SELECT
     USING (
-        EXISTS(
-            SELECT 1 FROM photos p
-            JOIN group_members gm ON gm.group_id = p.group_id
-            WHERE p.id = likes.photo_id AND gm.user_id = auth.uid()
-        )
+        public.fn_can_view_photo(photo_id)
     );
 
 CREATE POLICY "Users can like"
     ON likes FOR INSERT
-    WITH CHECK (user_id = auth.uid());
+    WITH CHECK (
+        user_id = auth.uid() AND
+        public.fn_can_view_photo(photo_id)
+    );
 
 CREATE POLICY "Users can unlike"
     ON likes FOR DELETE
@@ -825,9 +1032,13 @@ CREATE POLICY "Users can unlike"
 -- 7.10 photo_visibility
 ALTER TABLE photo_visibility ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can see their visibility entries" ON photo_visibility;
+DROP POLICY IF EXISTS "Uploader can manage visibility" ON photo_visibility;
+DROP POLICY IF EXISTS "Uploader can delete visibility" ON photo_visibility;
+
 CREATE POLICY "Users can see their visibility entries"
     ON photo_visibility FOR SELECT
-    USING (user_id = auth.uid());
+    USING (public.fn_can_view_photo(photo_id));
 
 CREATE POLICY "Uploader can manage visibility"
     ON photo_visibility FOR INSERT
@@ -843,6 +1054,10 @@ CREATE POLICY "Uploader can delete visibility"
 
 -- 7.11 notifications
 ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their notifications" ON notifications;
+DROP POLICY IF EXISTS "System can insert notifications" ON notifications;
+DROP POLICY IF EXISTS "Users can mark notifications as read" ON notifications;
 
 CREATE POLICY "Users can view their notifications"
     ON notifications FOR SELECT
@@ -860,30 +1075,27 @@ CREATE POLICY "Users can mark notifications as read"
 -- 7.12 group_invites
 ALTER TABLE group_invites ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members can view invites" ON group_invites;
+DROP POLICY IF EXISTS "Members can create invites" ON group_invites;
+DROP POLICY IF EXISTS "Admins can manage invites" ON group_invites;
+
 CREATE POLICY "Members can view invites"
     ON group_invites FOR SELECT
     USING (
-        EXISTS(SELECT 1 FROM group_members WHERE group_id = group_invites.group_id AND user_id = auth.uid())
+        public.fn_is_active_member(group_id)
     );
 
 CREATE POLICY "Members can create invites"
     ON group_invites FOR INSERT
     WITH CHECK (
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = group_invites.group_id AND user_id = auth.uid()
-            AND (role IN ('admin', 'creator') OR can_invite = TRUE)
-        )
+        auth.uid() = created_by AND
+        public.fn_is_admin_or_creator(group_id)
     );
 
 CREATE POLICY "Admins can manage invites"
     ON group_invites FOR UPDATE
     USING (
-        EXISTS(
-            SELECT 1 FROM group_members
-            WHERE group_id = group_invites.group_id AND user_id = auth.uid()
-            AND role IN ('admin', 'creator')
-        )
+        public.fn_is_admin_or_creator(group_id)
     );
 
 -- ── 8. STORAGE BUCKETS ───────────────────────────────────────────────────
@@ -899,6 +1111,11 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Storage RLS policies
 
+DROP POLICY IF EXISTS "Members can upload photos" ON storage.objects;
+DROP POLICY IF EXISTS "Anyone can view photos" ON storage.objects;
+DROP POLICY IF EXISTS "Owners can update their uploads" ON storage.objects;
+DROP POLICY IF EXISTS "Owners can delete their uploads" ON storage.objects;
+
 CREATE POLICY "Members can upload photos"
     ON storage.objects FOR INSERT
     WITH CHECK (
@@ -912,19 +1129,20 @@ CREATE POLICY "Anyone can view photos"
 
 CREATE POLICY "Owners can update their uploads"
     ON storage.objects FOR UPDATE
-    USING (auth.uid() = owner)
-    WITH CHECK (auth.uid() = owner);
+    USING (
+        bucket_id IN ('photos', 'avatars', 'covers') AND
+        auth.role() = 'authenticated'
+    )
+    WITH CHECK (
+        bucket_id IN ('photos', 'avatars', 'covers') AND
+        auth.role() = 'authenticated'
+    );
 
 CREATE POLICY "Owners can delete their uploads"
     ON storage.objects FOR DELETE
-    USING (auth.uid() = owner);
-
--- ── 9. SEED DATA (optional) ───────────────────────────────────────────────
-
--- Create a demo admin user (only if running for first time)
--- This is just a reference — actual seeding should be done via the app.
--- Run this AFTER the Supabase Auth user is created:
--- INSERT INTO profiles (id, display_name, username, email)
--- VALUES ('<AUTH_USER_ID>', 'Demo User', 'demo', 'demo@ekip.app');
+    USING (
+        bucket_id IN ('photos', 'avatars', 'covers') AND
+        auth.role() = 'authenticated'
+    );
 
 -- ── END OF SCHEMA ─────────────────────────────────────────────────────────

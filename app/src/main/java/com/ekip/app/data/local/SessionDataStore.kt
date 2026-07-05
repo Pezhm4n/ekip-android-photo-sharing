@@ -76,7 +76,12 @@ class SessionDataStore(private val context: Context) {
      * Clear all session data (used on logout).
      */
     suspend fun clearSession() {
-        prefs.edit().clear().apply()
+        prefs.edit()
+            .clear()
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_USER_ID)
+            .apply()
     }
 
     /**

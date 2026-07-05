@@ -110,7 +110,7 @@ interface ExploreGroupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(groups: List<CachedExploreGroup>)
 
-    @Query("SELECT * FROM cached_explore_groups ORDER BY popularity_score DESC")
+    @Query("SELECT * FROM cached_explore_groups ORDER BY popularityScore DESC")
     fun getAllFlow(): Flow<List<CachedExploreGroup>>
 
     @Query("DELETE FROM cached_explore_groups")

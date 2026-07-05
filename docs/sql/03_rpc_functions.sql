@@ -1,373 +1,273 @@
 -- =============================================================================
--- 🔧  EKIP DATABASE — PART 3: RPC FUNCTIONS (قابل Call از کلاینت)
+-- 🔧  EKIP DATABASE — PART 3: RPC FUNCTIONS (Call from client)
 -- =============================================================================
--- اجرا شود بعد از Part 2
--- ترتیب اجرا: ۳ از ۵
+-- Run after Part 2
+-- Execution Order: 3 of 5
 -- =============================================================================
 
 
 -- ---------------------------------------------------------------------------
--- RPC 1: انتقال مالکیت گروه (Atomic Transaction)
+-- RPC 1: Transfer group ownership
 -- ---------------------------------------------------------------------------
--- نحوه فراخوانی از Kotlin:
---   supabase.postgrest.rpc("transfer_group_ownership", mapOf(
---       "p_group_id"    to groupId,
---       "p_new_owner_id" to newOwnerId
---   ))
--- ---------------------------------------------------------------------------
-create or replace function public.transfer_group_ownership(
+CREATE OR REPLACE FUNCTION public.transfer_group_ownership(
     p_group_id      uuid,
     p_new_owner_id  uuid
 )
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_current_creator uuid;
-begin
-    -- ۱. شناسایی Creator فعلی و قفل ردیف گروه (جلوگیری از Race Condition)
-    select creator_id into v_current_creator
-    from   public.groups
-    where  id = p_group_id
-    for update;
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_current_creator UUID;
+BEGIN
+    -- 1. Identify current creator and lock row
+    SELECT creator_id INTO v_current_creator
+    FROM   public.groups
+    WHERE  id = p_group_id
+    FOR UPDATE;
 
-    if not found then
-        raise exception using message = 'GROUP_NOT_FOUND', errcode = 'P0002';
-    end if;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION using MESSAGE = 'GROUP_NOT_FOUND', ERRCODE = 'P0002';
+    END IF;
 
-    -- ۲. فقط Creator فعلی می‌تواند مالکیت را منتقل کند
-    if v_current_creator <> auth.uid() then
-        raise exception using message = 'PERMISSION_DENIED',
-                              detail  = 'Only the current creator can transfer ownership.',
-                              errcode = 'P0001';
-    end if;
+    -- 2. Only current creator can transfer ownership
+    IF v_current_creator <> auth.uid() THEN
+        RAISE EXCEPTION using MESSAGE = 'PERMISSION_DENIED',
+                              DETAIL  = 'Only the current creator can transfer ownership.',
+                              ERRCODE = 'P0001';
+    END IF;
 
-    -- ۳. New owner باید عضو active گروه باشد
-    if not exists (
-        select 1 from public.group_members
-        where  group_id = p_group_id
-          and  user_id  = p_new_owner_id
-          and  status   = 'active'
-    ) then
-        raise exception using message = 'NEW_OWNER_NOT_MEMBER', errcode = 'P0001';
-    end if;
+    -- 3. New owner must be an active member of the group
+    IF NOT EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE  group_id = p_group_id
+          AND  user_id  = p_new_owner_id
+          AND  status   = 'active'
+    ) THEN
+        RAISE EXCEPTION using MESSAGE = 'NEW_OWNER_NOT_MEMBER', ERRCODE = 'P0001';
+    END IF;
 
-    -- ۴. نمی‌توان به خودت منتقل کنی
-    if p_new_owner_id = v_current_creator then
-        raise exception using message = 'SAME_OWNER', errcode = 'P0001';
-    end if;
+    -- 4. Cannot transfer to yourself
+    IF p_new_owner_id = v_current_creator THEN
+        RAISE EXCEPTION using MESSAGE = 'SAME_OWNER', ERRCODE = 'P0001';
+    END IF;
 
-    -- ═══ همه تغییرات زیر در یک Transaction اجرا می‌شوند ═══
+    -- 5. Old Creator -> admin
+    UPDATE public.group_members
+    SET    role = 'admin',
+           can_invite        = TRUE,
+           can_create_albums = TRUE,
+           can_delete_others = TRUE
+    WHERE  group_id = p_group_id
+      AND  user_id  = v_current_creator;
 
-    -- ۵. Creator قدیم → admin
-    update public.group_members
-    set    role = 'admin',
-           can_invite        = true,
-           can_create_albums = true,
-           can_delete_others = true
-    where  group_id = p_group_id
-      and  user_id  = v_current_creator;
+    -- 6. New Creator -> creator
+    UPDATE public.group_members
+    SET    role = 'creator',
+           can_invite        = TRUE,
+           can_create_albums = TRUE,
+           can_delete_others = TRUE
+    WHERE  group_id = p_group_id
+      AND  user_id  = p_new_owner_id;
 
-    -- ۶. Owner جدید → creator
-    update public.group_members
-    set    role = 'creator',
-           can_invite        = true,
-           can_create_albums = true,
-           can_delete_others = true
-    where  group_id = p_group_id
-      and  user_id  = p_new_owner_id;
+    -- 7. Update creator_id in groups table
+    UPDATE public.groups
+    SET    creator_id = p_new_owner_id,
+           updated_at = NOW()
+    WHERE  id = p_group_id;
 
-    -- ۷. آپدیت creator_id در جدول groups
-    update public.groups
-    set    creator_id = p_new_owner_id,
-           updated_at = now()
-    where  id = p_group_id;
-
-end;
+END;
 $$;
 
 
 -- ---------------------------------------------------------------------------
--- RPC 2: پیوستن به گروه از طریق Invite Link
+-- RPC 2: Join group via invite link token
 -- ---------------------------------------------------------------------------
-create or replace function public.join_via_invite(p_token text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_invite    record;
-    v_group     record;
-    v_user_id   uuid := auth.uid();
-    v_result    jsonb;
-begin
-    if v_user_id is null then
-        raise exception using message = 'UNAUTHENTICATED', errcode = 'P0001';
-    end if;
+CREATE OR REPLACE FUNCTION public.join_via_invite(p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_invite    RECORD;
+    v_group     RECORD;
+    v_user_id   UUID := auth.uid();
+BEGIN
+    IF v_user_id IS NULL THEN
+        RAISE EXCEPTION using MESSAGE = 'UNAUTHENTICATED', ERRCODE = 'P0001';
+    END IF;
 
-    -- ۱. پیدا کردن invite معتبر (با قفل برای جلوگیری از race condition روی uses_count)
-    select * into v_invite
-    from   public.group_invites
-    where  token     = p_token
-      and  is_active = true
-      and  (expires_at is null or expires_at > now())
-      and  (max_uses  is null or uses_count < max_uses)
-    for update;
+    -- 1. Look up active invite
+    SELECT * INTO v_invite
+    FROM   public.group_invites
+    WHERE  token     = p_token
+      AND  is_active = TRUE
+      AND  (expires_at IS NULL OR expires_at > NOW())
+      AND  (max_uses  IS NULL OR uses_count < max_uses)
+    FOR UPDATE;
 
-    if not found then
-        raise exception using message = 'INVITE_INVALID_OR_EXPIRED', errcode = 'P0001';
-    end if;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION using MESSAGE = 'INVITE_INVALID_OR_EXPIRED', ERRCODE = 'P0001';
+    END IF;
 
-    -- ۲. بررسی اطلاعات گروه
-    select * into v_group
-    from   public.groups
-    where  id = v_invite.group_id;
+    -- 2. Group info
+    SELECT * INTO v_group
+    FROM   public.groups
+    WHERE  id = v_invite.group_id;
 
-    -- ۳. اگر از قبل عضو است
-    if exists (
-        select 1 from public.group_members
-        where group_id = v_invite.group_id and user_id = v_user_id
-    ) then
-        return jsonb_build_object('status', 'already_member', 'group_id', v_invite.group_id);
-    end if;
+    -- 3. Already a member?
+    IF EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = v_invite.group_id AND user_id = v_user_id
+    ) THEN
+        RETURN jsonb_build_object('status', 'already_member', 'group_id', v_invite.group_id);
+    END IF;
 
-    -- ۴. وضعیت عضویت: گروه private → pending اگر نیاز به تایید باشد
-    --    از آنجا که invite link مستقیماً داده شده، عضویت را active در نظر می‌گیریم
-    --    (مگر اینکه در آینده بخواهید لینک invite هم تایید نیاز داشته باشد)
-    insert into public.group_members (group_id, user_id, role, status)
-    values (v_invite.group_id, v_user_id, 'member', 'active');
+    -- 4. Add member (default active)
+    INSERT INTO public.group_members (group_id, user_id, role, status, can_invite)
+    VALUES (v_invite.group_id, v_user_id, 'member', 'active', TRUE);
 
-    -- ۵. افزایش شمارنده استفاده
-    update public.group_invites
-    set    uses_count = uses_count + 1
-    where  id = v_invite.id;
+    -- 5. Increment usage count
+    UPDATE public.group_invites
+    SET    uses_count = uses_count + 1
+    WHERE  id = v_invite.id;
 
-    -- ۶. نوتیف به Creator/Admin گروه
-    insert into public.notifications (recipient_id, sender_id, type, entity_type, entity_id)
-    values (v_group.creator_id, v_user_id, 'group_join', 'group', v_invite.group_id);
+    -- 6. Add notification to group owner/creator
+    INSERT INTO public.notifications (user_id, actor_id, type, entity_type, entity_id)
+    VALUES (v_group.creator_id, v_user_id, 'group_join', 'group', v_invite.group_id::TEXT);
 
-    return jsonb_build_object('status', 'joined', 'group_id', v_invite.group_id);
-end;
+    RETURN jsonb_build_object('status', 'joined', 'group_id', v_invite.group_id);
+END;
 $$;
 
 
 -- ---------------------------------------------------------------------------
--- RPC 3: پاسخ به درخواست عضویت (تایید یا رد)
+-- RPC 3: Approve or reject join request
 -- ---------------------------------------------------------------------------
-create or replace function public.handle_join_request(
+CREATE OR REPLACE FUNCTION public.handle_join_request(
     p_group_id      uuid,
     p_applicant_id  uuid,
     p_action        text    -- 'approve' | 'reject'
 )
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_caller_role public.member_role;
-begin
-    -- ۱. بررسی اینکه caller، creator یا admin گروه است
-    select role into v_caller_role
-    from   public.group_members
-    where  group_id = p_group_id
-      and  user_id  = auth.uid()
-      and  status   = 'active';
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_caller_role TEXT;
+BEGIN
+    -- 1. Verify caller is creator or admin
+    SELECT role INTO v_caller_role
+    FROM   public.group_members
+    WHERE  group_id = p_group_id
+      AND  user_id  = auth.uid()
+      AND  status   = 'active';
 
-    if v_caller_role not in ('creator', 'admin') then
-        raise exception using message = 'PERMISSION_DENIED', errcode = 'P0001';
-    end if;
+    IF v_caller_role NOT IN ('creator', 'admin') THEN
+        RAISE EXCEPTION using MESSAGE = 'PERMISSION_DENIED', ERRCODE = 'P0001';
+    END IF;
 
-    if p_action = 'approve' then
-        -- تریگر T5b بررسی سقف ۵۰ نفر را انجام می‌دهد
-        update public.group_members
-        set    status = 'active'
-        where  group_id = p_group_id
-          and  user_id  = p_applicant_id
-          and  status   = 'pending_approval';
+    IF p_action = 'approve' THEN
+        UPDATE public.group_members
+        SET    status = 'active', joined_at = NOW()
+        WHERE  group_id = p_group_id
+          AND  user_id  = p_applicant_id
+          AND  status   = 'pending_approval';
 
-    elsif p_action = 'reject' then
-        delete from public.group_members
-        where  group_id = p_group_id
-          and  user_id  = p_applicant_id
-          and  status   = 'pending_approval';
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Pending membership not found' USING ERRCODE = 'P0002';
+        END IF;
 
-    else
-        raise exception using message = 'INVALID_ACTION', errcode = 'P0001';
-    end if;
-end;
+        UPDATE public.groups SET member_count = member_count + 1 WHERE id = p_group_id;
+
+    ELSIF p_action = 'reject' THEN
+        DELETE FROM public.group_members
+        WHERE  group_id = p_group_id
+          AND  user_id  = p_applicant_id
+          AND  status   = 'pending_approval';
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Pending membership not found' USING ERRCODE = 'P0002';
+        END IF;
+    ELSE
+        RAISE EXCEPTION using MESSAGE = 'INVALID_ACTION', ERRCODE = 'P0001';
+    END IF;
+END;
 $$;
 
 
 -- ---------------------------------------------------------------------------
--- RPC 4: تغییر ورژن Active یک عکس
+-- RPC 4: Set active photo version
 -- ---------------------------------------------------------------------------
-create or replace function public.set_active_version(
-    p_photo_id          uuid,   -- شناسه عکس اصلی (Original)
-    p_version_id        uuid    -- شناسه ورژن فرزند که باید active شود (NULL = برگشت به Original)
+CREATE OR REPLACE FUNCTION public.set_active_version(
+    p_photo_id          uuid,
+    p_version_id        uuid DEFAULT NULL
 )
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_owner     uuid;
-    v_caller    uuid := auth.uid();
-    v_group_id  uuid;
-    v_role      public.member_role;
-begin
-    -- ۱. عکس باید Original باشد (parent_id IS NULL)
-    select uploaded_by into v_owner
-    from   public.photos
-    where  id = p_photo_id and parent_id is null;
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_old_active UUID;
+BEGIN
+    -- Get current active version
+    SELECT active_version_id INTO v_old_active FROM public.photos WHERE id = p_photo_id;
 
-    if not found then
-        raise exception using message = 'NOT_ORIGINAL_PHOTO', errcode = 'P0001';
-    end if;
+    -- Deactivate old version
+    IF v_old_active IS NOT NULL THEN
+        UPDATE public.photo_versions SET is_active = FALSE WHERE id = v_old_active;
+    END IF;
 
-    -- ۲. شناسایی نقش caller در گروه
-    select gm.role into v_role
-    from   public.photos ph
-    join   public.albums al on al.id = ph.album_id
-    join   public.group_members gm
-           on gm.group_id = al.group_id and gm.user_id = v_caller and gm.status = 'active'
-    where  ph.id = p_photo_id;
-
-    -- ۳. فقط مالک عکس یا admin/creator می‌توانند ورژن active را تغییر دهند
-    if v_caller <> v_owner and v_role not in ('creator', 'admin') then
-        raise exception using message = 'PERMISSION_DENIED', errcode = 'P0001';
-    end if;
-
-    -- ۴. اگر version_id داده شده، باید فرزند همین عکس باشد
-    if p_version_id is not null then
-        if not exists (
-            select 1 from public.photos
-            where id = p_version_id and parent_id = p_photo_id
-        ) then
-            raise exception using message = 'INVALID_VERSION', errcode = 'P0001';
-        end if;
-    end if;
-
-    update public.photos
-    set    active_version_id = p_version_id
-    where  id = p_photo_id;
-end;
+    -- Set new active version
+    IF p_version_id IS NOT NULL THEN
+        UPDATE public.photo_versions SET is_active = TRUE WHERE id = p_version_id;
+        UPDATE public.photos SET active_version_id = p_version_id WHERE id = p_photo_id;
+    ELSE
+        -- Restore original
+        UPDATE public.photos SET active_version_id = NULL WHERE id = p_photo_id;
+    END IF;
+END;
 $$;
 
 
 -- ---------------------------------------------------------------------------
--- RPC 5: خواندن تمام نوتیفیکیشن‌ها (mark as read)
+-- RPC 5: Safe name change (cooldown 30 days)
 -- ---------------------------------------------------------------------------
-create or replace function public.mark_notifications_read()
-returns int                         -- تعداد نوتیف‌های به‌روزرسانی‌شده
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_count int;
-begin
-    update public.notifications
-    set    read_at = now()
-    where  recipient_id = auth.uid()
-      and  read_at is null;
-
-    get diagnostics v_count = row_count;
-    return v_count;
-end;
-$$;
-
-
--- ---------------------------------------------------------------------------
--- RPC 6: تغییر username با بررسی محدودیت ۳۰ روز
--- ---------------------------------------------------------------------------
-create or replace function public.change_username(p_new_username text)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_last_change timestamptz;
-    v_caller      uuid := auth.uid();
-begin
-    -- اعتبارسنجی فرمت (فقط a-z, 0-9, _  و طول ۳ تا ۳۰)
-    if p_new_username !~ '^[a-z0-9_]{3,30}$' then
-        raise exception using message = 'INVALID_USERNAME_FORMAT', errcode = 'P0001',
-              detail = 'Username must be 3-30 chars, only lowercase letters, digits, underscore.';
-    end if;
-
-    select username_changed_at into v_last_change
-    from   public.profiles where id = v_caller;
-
-    if v_last_change is not null and v_last_change > now() - interval '30 days' then
-        raise exception using message = 'USERNAME_CHANGE_TOO_SOON', errcode = 'P0001',
-              detail = 'You can change username once every 30 days.';
-    end if;
-
-    -- unique constraint روی جدول profiles این رو هندل می‌کنه
-    update public.profiles
-    set    username            = p_new_username,
-           username_changed_at = now(),
-           updated_at          = now()
-    where  id = v_caller;
-end;
-$$;
-
-
--- ---------------------------------------------------------------------------
--- RPC 7: ساخت Invite Link جدید (و غیرفعال کردن لینک قبلی)
--- ---------------------------------------------------------------------------
-create or replace function public.generate_invite_link(
-    p_group_id   uuid,
-    p_max_uses   int     default null,   -- NULL = نامحدود
-    p_expires_in interval default null   -- NULL = بدون انقضا  مثال: '7 days'
+CREATE OR REPLACE FUNCTION public.change_username(
+    p_new_username TEXT
 )
-returns text   -- token برگشت داده می‌شود
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-    v_role   public.member_role;
-    v_token  text;
-begin
-    -- بررسی مجوز
-    select role into v_role
-    from   public.group_members
-    where  group_id = p_group_id
-      and  user_id  = auth.uid()
-      and  status   = 'active';
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_user_id UUID;
+    v_last_changed TIMESTAMPTZ;
+    v_days_remaining INT;
+BEGIN
+    v_user_id := auth.uid();
 
-    if v_role not in ('creator', 'admin') or
-       (v_role = 'admin' and not (
-           select can_invite from public.group_members
-           where group_id = p_group_id and user_id = auth.uid()
-       )) then
-        raise exception using message = 'PERMISSION_DENIED', errcode = 'P0001';
-    end if;
+    SELECT username_changed_at INTO v_last_changed FROM public.profiles WHERE id = v_user_id;
 
-    -- لینک قبلی را غیرفعال کن (اگر وجود داشت)
-    update public.group_invites
-    set    is_active = false
-    where  group_id   = p_group_id
-      and  is_active  = true
-      and  created_by = auth.uid();
+    IF v_last_changed IS NOT NULL THEN
+        v_days_remaining := 30 - EXTRACT(DAY FROM NOW() - v_last_changed);
+        IF v_days_remaining > 0 THEN
+            RAISE EXCEPTION 'Username can only be changed once every 30 days. % days remaining.', v_days_remaining
+            USING ERRCODE = 'P0001';
+        END IF;
+    END IF;
 
-    -- ساخت لینک جدید
-    insert into public.group_invites (group_id, created_by, max_uses, expires_at)
-    values (
-        p_group_id,
-        auth.uid(),
-        p_max_uses,
-        case when p_expires_in is not null then now() + p_expires_in else null end
-    )
-    returning token into v_token;
+    IF EXISTS(SELECT 1 FROM public.profiles WHERE username = p_new_username AND id <> v_user_id) THEN
+        RAISE EXCEPTION 'Username already taken' USING ERRCODE = '23505';
+    END IF;
 
-    return v_token;
-end;
+    UPDATE public.profiles
+    SET username = p_new_username, username_changed_at = NOW(), updated_at = NOW()
+    WHERE id = v_user_id;
+END;
 $$;
