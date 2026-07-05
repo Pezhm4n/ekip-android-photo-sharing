@@ -4,17 +4,24 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
   alias(libs.plugins.hilt)
   id("kotlin-kapt")
 }
 
+import java.util.Properties
+
+val localProps = Properties()
+val localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) {
+  localPropsFile.inputStream().use { localProps.load(it) }
+}
+
 android {
-  namespace = "com.example"
+  namespace = "com.ekip.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.example"
+    applicationId = "com.ekip.app"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -22,8 +29,14 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    buildConfigField("String", "SUPABASE_URL", "\"https://your-project.supabase.co\"")
-    buildConfigField("String", "SUPABASE_ANON_KEY", "\"your-anon-key\"")
+    buildConfigField(
+      "String", "SUPABASE_URL",
+      "\"${localProps.getProperty("SUPABASE_URL", "https://placeholder.supabase.co")}\""
+    )
+    buildConfigField(
+      "String", "SUPABASE_ANON_KEY",
+      "\"${localProps.getProperty("SUPABASE_ANON_KEY", "placeholder")}\""
+    )
   }
 
   signingConfigs {
@@ -45,8 +58,12 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(
+        getDefaultProguardFile("proguard-android-optimize.txt"),
+        "proguard-rules.pro"
+      )
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
@@ -65,13 +82,6 @@ android {
     correctErrorTypes = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
-}
-
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
 }
 
 // Some unused dependencies are commented out below instead of being removed.

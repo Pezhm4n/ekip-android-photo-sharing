@@ -1,20 +1,50 @@
-*.iml
-.gradle
-.kotlin
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
+# ── Secrets — NEVER commit these ──────────────────────────────────────────────
+local.properties
+**/local.properties
+*.jks
+*.keystore
+**/*.jks
+**/*.keystore
+.env
+**/google-services.json
+google-services.json
+
+# ── Build outputs ─────────────────────────────────────────────────────────────
 /build
-/captures
+**/build
+.gradle
+app/build
+.gradle/
+captures
 .externalNativeBuild
 .cxx
-local.properties
-.env
-debug.keystore
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+**/.idea/
+*.iml
+**/*.iml
+.DS_Store
+**/.DS_Store
+
+# ── Kotlin ────────────────────────────────────────────────────────────────────
+.kotlin
+**/.kotlin
+
+# ── Misc ──────────────────────────────────────────────────────────────────────
 .aionrs/
 temp_*.txt
+*.log
+*.tmp
+
+# ── Internal docs (agent/setup instructions — not for public) ─────────────────
+ekip-agent-task.md
+ekip-db-README.md
+
+# ── Build outputs (APK — distribute via GitHub Releases) ───
+*.apk
+
+.git_corrupt_bak/
+
+# Build artifacts and recovery files
+reconstruct_repo.py
