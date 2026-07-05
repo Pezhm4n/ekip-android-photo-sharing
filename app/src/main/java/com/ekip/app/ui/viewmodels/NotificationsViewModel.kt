@@ -11,14 +11,19 @@ import com.ekip.app.data.remote.NotificationRepository
 import com.ekip.app.data.remote.SupabaseClientProvider
 import com.ekip.app.util.UiEvent
 import com.ekip.app.util.UiState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
-class NotificationsViewModel : ViewModel() {
-    private val notificationRepo = NotificationRepository()
+@HiltViewModel
+class NotificationsViewModel @Inject constructor(
+    private val notificationRepo: NotificationRepository
+) : ViewModel() {
 
     var notificationsState by mutableStateOf<UiState<List<EkipNotification>>>(UiState.Empty)
         private set
@@ -39,8 +44,11 @@ class NotificationsViewModel : ViewModel() {
     private fun observeNotifications() {
         viewModelScope.launch {
             try {
-                val currentUserId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
-                    ?: return@launch
+                val currentUserId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                    com.ekip.app.data.remote.DemoData.currentUser.id
+                } else {
+                    SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                } ?: return@launch
 
                 notificationRepo.observeNotifications(currentUserId).collect { notifications ->
                     notificationsState = UiState.Success(notifications)
@@ -58,8 +66,11 @@ class NotificationsViewModel : ViewModel() {
      */
     private suspend fun fetchNotifications() {
         try {
-            val currentUserId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
-                ?: return
+            val currentUserId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                com.ekip.app.data.remote.DemoData.currentUser.id
+            } else {
+                SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+            } ?: return
             val result = notificationRepo.getNotifications(currentUserId)
             result.fold(
                 onSuccess = { notifications ->
@@ -95,7 +106,11 @@ class NotificationsViewModel : ViewModel() {
     fun markAllAsRead() {
         viewModelScope.launch {
             try {
-                val currentUserId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
+                val currentUserId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                    com.ekip.app.data.remote.DemoData.currentUser.id
+                } else {
+                    SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                } ?: return@launch
                 withContext(Dispatchers.IO) {
                     notificationRepo.markAllAsRead(currentUserId)
                 }

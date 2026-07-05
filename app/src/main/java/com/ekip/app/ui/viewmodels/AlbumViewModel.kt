@@ -11,19 +11,25 @@ import com.ekip.app.data.remote.PhotoRepository
 import com.ekip.app.util.UiState
 import kotlinx.coroutines.launch
 
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
 enum class SortOrder {
     NEWEST, OLDEST
 }
 
-class AlbumViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel() {
+@HiltViewModel
+class AlbumViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle
+) : ViewModel() {
     private val photoRepo = PhotoRepository()
 
     val albumId: String = checkNotNull(savedStateHandle["albumId"])
 
     var photosState by mutableStateOf<UiState<List<Photo>>>(UiState.Empty)
         private set
-    var sortOrder by mutableStateOf(SortOrder.NEWEST)
-        private set
+    private var _sortOrder by mutableStateOf(SortOrder.NEWEST)
+    val sortOrder: SortOrder get() = _sortOrder
     var isLoadingMore by mutableStateOf(false)
         private set
 
@@ -83,7 +89,7 @@ class AlbumViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel
     }
 
     fun setSortOrder(order: SortOrder) {
-        sortOrder = order
+        _sortOrder = order
         val currentList = (photosState as? UiState.Success)?.data
         if (currentList != null) {
             photosState = UiState.Success(sortPhotos(currentList))

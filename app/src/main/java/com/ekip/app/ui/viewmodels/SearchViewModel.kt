@@ -60,7 +60,7 @@ class SearchViewModel(
             onSuccess = { groups ->
                 results.addAll(groups.map { group ->
                     SearchResult.GroupResult(
-                        id = group.id, name = group.name, description = group.description,
+                        id = group.id, name = group.name, description = group.description.orEmpty(),
                         coverUrl = group.coverUrl, memberCount = 0,
                         isPublic = group.isPublic
                     )

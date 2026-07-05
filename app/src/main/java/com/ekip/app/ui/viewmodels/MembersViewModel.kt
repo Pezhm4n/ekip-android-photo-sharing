@@ -11,15 +11,21 @@ import com.ekip.app.data.remote.GroupRepository
 import com.ekip.app.data.remote.SupabaseClientProvider
 import com.ekip.app.util.UiEvent
 import com.ekip.app.util.UiState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import javax.inject.Inject
 
-class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel() {
-    private val groupRepo = GroupRepository()
+@HiltViewModel
+class MembersViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
+    private val groupRepo: GroupRepository
+) : ViewModel() {
 
     val groupId: String = checkNotNull(savedStateHandle["groupId"])
 
@@ -53,7 +59,11 @@ class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewMod
 
                         // Check if current user is admin
                         val currentUserId = try {
-                            SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                            if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                                com.ekip.app.data.remote.DemoData.currentUser.id
+                            } else {
+                                SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                            }
                         } catch (_: Exception) { null }
                         if (currentUserId != null) {
                             isCurrentUserAdmin = activeMembers.any {
@@ -117,7 +127,7 @@ class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewMod
     fun removeMember(userId: String) {
         viewModelScope.launch {
             try {
-                val result = groupRepo.leaveGroup(groupId, userId)
+                val result = groupRepo.removeMember(groupId, userId)
                 result.fold(
                     onSuccess = {
                         val currentList = (membersState as? UiState.Success)?.data ?: return@launch
@@ -176,8 +186,10 @@ class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewMod
                 SupabaseClientProvider.client.postgrest["group_members"].update(
                     buildJsonObject { put("can_invite", enabled) }
                 ) {
-                    eq("group_id", groupId)
-                    eq("user_id", userId)
+                    filter {
+                        eq("group_id", groupId)
+                        eq("user_id", userId)
+                    }
                 }
             }.onSuccess {
                 fetchMembers()
@@ -196,8 +208,10 @@ class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewMod
                 SupabaseClientProvider.client.postgrest["group_members"].update(
                     buildJsonObject { put("can_create_albums", enabled) }
                 ) {
-                    eq("group_id", groupId)
-                    eq("user_id", userId)
+                    filter {
+                        eq("group_id", groupId)
+                        eq("user_id", userId)
+                    }
                 }
             }.onSuccess {
                 fetchMembers()
@@ -214,8 +228,10 @@ class MembersViewModel(private val savedStateHandle: SavedStateHandle) : ViewMod
                 SupabaseClientProvider.client.postgrest["group_members"].update(
                     buildJsonObject { put("can_delete_others", enabled) }
                 ) {
-                    eq("group_id", groupId)
-                    eq("user_id", userId)
+                    filter {
+                        eq("group_id", groupId)
+                        eq("user_id", userId)
+                    }
                 }
             }.onSuccess {
                 fetchMembers()

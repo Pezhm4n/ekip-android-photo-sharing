@@ -6,9 +6,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ekip.app.data.model.UserProfile
+import com.ekip.app.data.local.EkipDatabase
 import com.ekip.app.data.remote.AuthRepository
-import com.ekip.app.data.remote.SupabaseExceptionMapper
 import com.ekip.app.navigation.Screen
+import com.ekip.app.util.SupabaseExceptionMapper
 import com.ekip.app.util.UiEvent
 import com.ekip.app.util.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -30,7 +32,8 @@ data class AuthUiState(
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val database: EkipDatabase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -64,6 +67,21 @@ class AuthViewModel @Inject constructor(
                     )
                     _uiState.value = _uiState.value.copy(loginState = UiState.Error(errorMessage))
                     _events.send(UiEvent.ShowSnackbar(errorMessage))
+                }
+        }
+    }
+
+    fun loginDemo() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(loginState = UiState.Loading)
+            authRepository.signInAsDemo()
+                .onSuccess { profile ->
+                    _uiState.value = _uiState.value.copy(loginState = UiState.Success(profile), isLoggedIn = true)
+                    _events.send(UiEvent.NavigateTo(Screen.Home.route))
+                }
+                .onFailure { e ->
+                    Timber.w(e, "Demo login failed")
+                    _uiState.value = _uiState.value.copy(loginState = UiState.Error(e.message ?: "Demo login failed"))
                 }
         }
     }
@@ -106,9 +124,23 @@ class AuthViewModel @Inject constructor(
     fun logout() {
         viewModelScope.launch {
             authRepository.signOut()
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    database.clearAllTables()
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Error clearing local database on logout")
+            }
             _uiState.value = AuthUiState()
             _events.send(UiEvent.NavigateTo(Screen.Login.route))
         }
+    }
+
+    fun resetState() {
+        _uiState.value = _uiState.value.copy(
+            loginState = UiState.Empty,
+            registerState = UiState.Empty
+        )
     }
 
     fun navigateTo(path: String) {

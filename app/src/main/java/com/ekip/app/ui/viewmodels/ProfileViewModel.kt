@@ -10,8 +10,11 @@ import androidx.lifecycle.viewModelScope
 import com.ekip.app.data.model.UserProfile
 import com.ekip.app.data.remote.ProfileRepository
 import com.ekip.app.data.remote.SupabaseClientProvider
+import io.github.jan.supabase.postgrest.postgrest
 import com.ekip.app.util.UiEvent
 import com.ekip.app.util.UiState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -20,10 +23,17 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import javax.inject.Inject
 
-class ProfileViewModel : ViewModel() {
-    private val profileRepo = ProfileRepository()
+@HiltViewModel
+class ProfileViewModel @Inject constructor(
+    private val profileRepo: ProfileRepository
+) : ViewModel() {
+    private val photoRepo = com.ekip.app.data.remote.PhotoRepository()
+    private val groupRepo = com.ekip.app.data.remote.GroupRepository()
 
+    var saveState by mutableStateOf<UiState<Unit>>(UiState.Empty)
+        private set
     var profileState by mutableStateOf<UiState<UserProfile>>(UiState.Empty)
         private set
     var isCurrentUser by mutableStateOf(true)
@@ -31,21 +41,62 @@ class ProfileViewModel : ViewModel() {
     var remainingCooldown by mutableStateOf("")
         private set
 
+    var userPhotosState by mutableStateOf<UiState<List<com.ekip.app.data.model.Photo>>>(UiState.Empty)
+        private set
+    var likedPhotosState by mutableStateOf<UiState<List<com.ekip.app.data.model.Photo>>>(UiState.Empty)
+        private set
+    var userGroupsState by mutableStateOf<UiState<List<com.ekip.app.data.model.Group>>>(UiState.Empty)
+        private set
+
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
+
+    fun fetchProfileStatsAndTabs(userId: String) {
+        viewModelScope.launch {
+            userPhotosState = UiState.Loading
+            likedPhotosState = UiState.Loading
+            userGroupsState = UiState.Loading
+            
+            // 1. Fetch User Photos
+            val photosResult = photoRepo.getUserPhotos(userId)
+            userPhotosState = photosResult.fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.message ?: "Error loading photos") }
+            )
+            
+            // 2. Fetch Liked/Saved Photos
+            val likedResult = photoRepo.getLikedPhotos(userId)
+            likedPhotosState = likedResult.fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.message ?: "Error loading saved items") }
+            )
+            
+            // 3. Fetch User Groups
+            val groupsResult = groupRepo.getMyGroups(userId)
+            userGroupsState = groupsResult.fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.message ?: "Error loading groups") }
+            )
+        }
+    }
 
     fun fetchProfile(userId: String?) {
         viewModelScope.launch {
             profileState = UiState.Loading
             try {
                 if (userId == null) {
-                    val currentUserId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
+                    val currentUserId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                        com.ekip.app.data.remote.DemoData.currentUser.id
+                    } else {
+                        SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                    } ?: return@launch
                     val result = profileRepo.getProfile(currentUserId)
                     result.fold(
                         onSuccess = { profile ->
                             profileState = UiState.Success(profile)
                             isCurrentUser = true
                             calculateCooldown(profile)
+                            fetchProfileStatsAndTabs(profile.id)
                         },
                         onFailure = { e ->
                             profileState = UiState.Error(e.message ?: "خطا در دریافت پروفایل")
@@ -57,6 +108,7 @@ class ProfileViewModel : ViewModel() {
                         onSuccess = { profile ->
                             profileState = UiState.Success(profile)
                             isCurrentUser = false
+                            fetchProfileStatsAndTabs(profile.id)
                         },
                         onFailure = { e ->
                             profileState = UiState.Error(e.message ?: "خطا در دریافت پروفایل")
@@ -69,32 +121,99 @@ class ProfileViewModel : ViewModel() {
         }
     }
 
-    fun updateProfile(displayName: String, bio: String, avatarLetter: String) {
+    fun saveProfile(displayName: String, bio: String, newUsername: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val currentState = profileState
-            if (currentState !is UiState.Success) return@launch
-
-            profileState = UiState.Loading
+            saveState = UiState.Loading
             try {
-                val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
-                val result = profileRepo.updateProfile(
+                val userId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                    com.ekip.app.data.remote.DemoData.currentUser.id
+                } else {
+                    SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                } ?: run {
+                    saveState = UiState.Error("User not logged in")
+                    onComplete(false)
+                    return@launch
+                }
+
+                val currentProfile = (profileState as? UiState.Success)?.data
+
+                // 1. Handle Username Change if it's different
+                if (currentProfile != null && newUsername != currentProfile.username) {
+                    if (newUsername.isBlank()) {
+                        val msg = "نام کاربری نمی‌تواند خالی باشد | Username cannot be empty"
+                        _events.send(UiEvent.ShowSnackbar(msg))
+                        saveState = UiState.Error(msg)
+                        onComplete(false)
+                        return@launch
+                    }
+
+                    if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                        com.ekip.app.data.remote.DemoData.currentUser = com.ekip.app.data.remote.DemoData.currentUser.copy(username = newUsername)
+                    } else {
+                        // 1.1 Check if username is already taken in database
+                        val isTakenResult = runCatching {
+                            val existing = SupabaseClientProvider.client.postgrest["profiles"]
+                                .select { filter { eq("username", newUsername) } }
+                                .decodeList<UserProfile>()
+                            existing.isNotEmpty()
+                        }
+
+                        if (isTakenResult.getOrDefault(false)) {
+                            val msg = "این نام کاربری قبلاً انتخاب شده است | This username is already taken"
+                            _events.send(UiEvent.ShowSnackbar(msg))
+                            saveState = UiState.Error(msg)
+                            onComplete(false)
+                            return@launch
+                        }
+
+                        // 1.2 Cooldown check
+                        val remainingDays = getUsernameCooldownDays(currentProfile.usernameChangedAt)
+                        if (remainingDays > 0) {
+                            val msg = "شما می‌توانید $remainingDays روز دیگر نام کاربری خود را تغییر دهید | You can change your username in $remainingDays days"
+                            _events.send(UiEvent.ShowSnackbar(msg))
+                            saveState = UiState.Error(msg)
+                            onComplete(false)
+                            return@launch
+                        }
+
+                        // 1.3 Call RPC to change username
+                        val changeResult = profileRepo.changeUsername(userId, newUsername)
+                        if (changeResult.isFailure) {
+                            val errorMsg = changeResult.exceptionOrNull()?.message ?: "خطا در تغییر نام کاربری"
+                            _events.send(UiEvent.ShowSnackbar(errorMsg))
+                            saveState = UiState.Error(errorMsg)
+                            onComplete(false)
+                            return@launch
+                        }
+                    }
+                }
+
+                // 2. Update other profile details
+                val updateResult = profileRepo.updateProfile(
                     userId = userId,
                     displayName = displayName,
                     bio = bio
                 )
-                result.fold(
+
+                updateResult.fold(
                     onSuccess = {
                         fetchProfile(null)
                         _events.send(UiEvent.ShowSnackbar("پروفایل با موفقیت بروزرسانی شد"))
+                        saveState = UiState.Success(Unit)
+                        onComplete(true)
                     },
                     onFailure = { e ->
-                        profileState = currentState
-                        _events.send(UiEvent.ShowSnackbar(e.message ?: "خطا در بروزرسانی پروفایل"))
+                        val errorMsg = e.message ?: "خطا در بروزرسانی پروفایل"
+                        _events.send(UiEvent.ShowSnackbar(errorMsg))
+                        saveState = UiState.Error(errorMsg)
+                        onComplete(false)
                     }
                 )
             } catch (e: Exception) {
-                profileState = currentState
-                _events.send(UiEvent.ShowSnackbar(e.message ?: "خطا در بروزرسانی پروفایل"))
+                val errorMsg = e.message ?: "خطا در بروزرسانی پروفایل"
+                _events.send(UiEvent.ShowSnackbar(errorMsg))
+                saveState = UiState.Error(errorMsg)
+                onComplete(false)
             }
         }
     }
@@ -118,7 +237,11 @@ class ProfileViewModel : ViewModel() {
                     return@launch
                 }
 
-                val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
+                val userId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                    com.ekip.app.data.remote.DemoData.currentUser.id
+                } else {
+                    SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                } ?: return@launch
                 val result = profileRepo.changeUsername(userId, newUsername)
                 result.fold(
                     onSuccess = {
@@ -139,7 +262,11 @@ class ProfileViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val compressed = compressAvatar(uri, context)
-                val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
+                val userId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                    com.ekip.app.data.remote.DemoData.currentUser.id
+                } else {
+                    SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                } ?: return@launch
                 val result = profileRepo.uploadAvatar(compressed, userId)
                 result.fold(
                     onSuccess = { publicUrl ->
@@ -216,7 +343,11 @@ class ProfileViewModel : ViewModel() {
     fun updateAvatar(avatarLetter: String) {
         viewModelScope.launch {
             try {
-                val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id ?: return@launch
+                val userId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                    com.ekip.app.data.remote.DemoData.currentUser.id
+                } else {
+                    SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+                } ?: return@launch
                 profileRepo.updateProfile(userId = userId, avatarUrl = null) // letter-only update
                 val currentProfile = (profileState as? UiState.Success)?.data
                 if (currentProfile != null) {

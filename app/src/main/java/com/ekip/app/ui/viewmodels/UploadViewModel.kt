@@ -6,16 +6,20 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.media.ExifInterface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ekip.app.data.remote.PhotoRepository
+import com.ekip.app.data.remote.AlbumRepository
 import com.ekip.app.data.remote.SupabaseClientProvider
 import com.ekip.app.util.UiState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
@@ -24,21 +28,82 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
+import javax.inject.Inject
 
 enum class VisibilityType {
     ALL_MEMBERS, SELECTED, ONLY_ME
 }
 
-class UploadViewModel(
-    val albumId: String,
-    val groupId: String
+@HiltViewModel
+class UploadViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
+    private val photoRepo: PhotoRepository,
+    private val groupRepo: com.ekip.app.data.remote.GroupRepository,
+    private val albumRepo: com.ekip.app.data.remote.AlbumRepository
 ) : ViewModel() {
-    private val photoRepo = PhotoRepository()
+    val albumId: String = checkNotNull(savedStateHandle["albumId"])
+    val groupId: String = checkNotNull(savedStateHandle["groupId"])
+
+    var membersList by mutableStateOf<List<com.ekip.app.ui.components.ProfileItem>>(emptyList())
+        private set
+
+    var albumName by mutableStateOf("")
+        private set
+
+    var taggedUserIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    init {
+        loadGroupMembers()
+        loadAlbumDetails()
+    }
+
+    private fun loadAlbumDetails() {
+        viewModelScope.launch {
+            albumRepo.fetchAlbums(groupId).fold(
+                onSuccess = { albums ->
+                    albumName = albums.find { it.id == albumId }?.title ?: ""
+                },
+                onFailure = {}
+              )
+        }
+    }
+
+    fun toggleTaggedUser(memberId: String) {
+        taggedUserIds = if (memberId in taggedUserIds) {
+            taggedUserIds - memberId
+        } else {
+            taggedUserIds + memberId
+        }
+    }
+
+    private fun loadGroupMembers() {
+        viewModelScope.launch {
+            groupRepo.getGroupMembers(groupId).fold(
+                onSuccess = { members ->
+                    membersList = members.map { member ->
+                        com.ekip.app.ui.components.ProfileItem(
+                            id = member.userId,
+                            displayName = member.displayName,
+                            username = member.username,
+                            avatarUrl = member.avatarUrl,
+                            avatarLetter = (member.avatarLetter ?: "").ifBlank { member.displayName.firstOrNull()?.toString() ?: "U" }
+                        )
+                    }
+                },
+                onFailure = {}
+            )
+        }
+    }
 
     var selectedUris by mutableStateOf<List<Uri>>(emptyList())
         private set
-    var caption by mutableStateOf("")
-    var visibility by mutableStateOf(VisibilityType.ALL_MEMBERS)
+    private var _caption by mutableStateOf("")
+    val caption: String get() = _caption
+
+    private var _visibility by mutableStateOf(VisibilityType.ALL_MEMBERS)
+    val visibility: VisibilityType get() = _visibility
+
     var selectedMemberIds by mutableStateOf<Set<String>>(emptySet())
         private set
     var uploadProgress by mutableFloatStateOf(0f)
@@ -50,12 +115,16 @@ class UploadViewModel(
         selectedUris = uris.take(10)
     }
 
+    fun removePhoto(uri: Uri) {
+        selectedUris = selectedUris - uri
+    }
+
     fun setCaption(text: String) {
-        caption = text
+        _caption = text
     }
 
     fun setVisibility(type: VisibilityType) {
-        visibility = type
+        _visibility = type
         // When ONLY_ME is selected, clear selected members
         if (type == VisibilityType.ONLY_ME) {
             selectedMemberIds = emptySet()
@@ -85,11 +154,14 @@ class UploadViewModel(
             uploadProgress = 0f
 
             // Get current user ID at the start of upload
-            val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
-                ?: run {
-                    uploadState = UiState.Error("Not authenticated. Please log in again.")
-                    return@launch
-                }
+            val userId = if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                com.ekip.app.data.remote.DemoData.currentUser.id
+            } else {
+                SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+            } ?: run {
+                uploadState = UiState.Error("Not authenticated. Please log in again.")
+                return@launch
+            }
 
             try {
                 val total = selectedUris.size
@@ -102,7 +174,7 @@ class UploadViewModel(
                     val storagePath = "$groupId/$albumId/originals/$photoId.jpg"
 
                     // STEP 3: Upload to storage
-                    photoRepo.uploadPhoto(compressedBytes, storagePath)
+                    photoRepo.uploadPhoto(compressedBytes, storagePath).getOrThrow()
 
                     // STEP 4: Insert metadata record with real userId and groupId
                     val visibilityMode = when (visibility) {
@@ -110,6 +182,13 @@ class UploadViewModel(
                         VisibilityType.SELECTED -> "select_members"
                         VisibilityType.ONLY_ME -> "only_me"
                     }
+                    val options = android.graphics.BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    android.graphics.BitmapFactory.decodeByteArray(compressedBytes, 0, compressedBytes.size, options)
+                    val width = if (options.outWidth > 0) options.outWidth else null
+                    val height = if (options.outHeight > 0) options.outHeight else null
+
                     photoRepo.insertPhoto(
                         albumId = albumId,
                         groupId = groupId,
@@ -117,8 +196,10 @@ class UploadViewModel(
                         caption = caption,
                         uploadedBy = userId,
                         visibilityMode = visibilityMode,
-                        photoId = photoId
-                    )
+                        photoId = photoId,
+                        width = width,
+                        height = height
+                    ).getOrThrow()
 
                     // Insert visibility records if select_members
                     if (visibility == VisibilityType.SELECTED && selectedMemberIds.isNotEmpty()) {
@@ -129,11 +210,21 @@ class UploadViewModel(
                         }
                     }
 
+                    // Tag users in this photo
+                    if (taggedUserIds.isNotEmpty()) {
+                        for (taggedUserId in taggedUserIds) {
+                            runCatching {
+                                photoRepo.tagUserInPhoto(photoId, taggedUserId)
+                            }
+                        }
+                    }
+
                     uploadProgress = ((index + 1).toFloat() / total) * 100f
                 }
                 uploadState = UiState.Success(Unit)
                 selectedUris = emptyList()
-                caption = ""
+                _caption = ""
+                taggedUserIds = emptySet()
                 uploadProgress = 0f
             } catch (e: Exception) {
                 val msg = when {
