@@ -1,4 +1,4 @@
-package com.example
+package com.ekip.app
 
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
@@ -29,7 +29,7 @@ class BaselineProfileGenerator {
     @Test
     fun generate() {
         baselineProfileRule.collectBaselineProfile(
-            packageName = "com.example",
+            packageName = "com.ekip.app",
             profileBlock = {
                 // 1. Cold start — launch the app
                 startActivityAndWait()

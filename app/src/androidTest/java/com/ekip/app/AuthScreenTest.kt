@@ -1,4 +1,4 @@
-package com.example
+package com.ekip.app
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,7 +29,7 @@ class AuthScreenTest {
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
     @Inject
-    lateinit var authRepository: com.example.data.remote.AuthRepository
+    lateinit var authRepository: com.ekip.app.data.remote.AuthRepository
 
     @Before
     fun setUp() {
