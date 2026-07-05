@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -92,6 +93,7 @@ fun RegisterView(
     authViewModel: AuthViewModel
 ) {
     val uiState by authViewModel.uiState.collectAsState()
+    val registerState = uiState.registerState
     val focusManager = LocalFocusManager.current
 
     var currentStep by remember { mutableStateOf(0) }
@@ -109,10 +111,10 @@ fun RegisterView(
     val passwordsMatch = password == confirmPassword && password.isNotEmpty()
     val step1Valid = displayName.isNotBlank() && usernameValid && emailValid && passwordsMatch && password.length >= 6
 
-    LaunchedEffect(uiState) {
-        when (uiState) {
+    LaunchedEffect(registerState) {
+        when (registerState) {
             is UiState.Error -> {
-                errorMessage = (uiState as UiState.Error).message
+                errorMessage = (registerState as UiState.Error).message
                 delay(3000)
                 errorMessage = null
                 authViewModel.resetState()
@@ -134,10 +136,11 @@ fun RegisterView(
     ) {
         Spacer(modifier = Modifier.height(48.dp))
 
-        // Back button
+        // Back button Row
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.Start
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = {
                 if (currentStep == 0) onNavigateToLogin() else currentStep = 0
@@ -238,7 +241,7 @@ fun RegisterView(
 
                 // Error message
                 if (errorMessage != null) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
@@ -252,6 +255,37 @@ fun RegisterView(
                             color = EkipTheme.colors.red,
                             fontSize = 14.sp
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Action link to revert/enter demo mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val context = com.ekip.app.EkipApplication.instance
+                                    val prefs = context.getSharedPreferences("ekip_prefs", android.content.Context.MODE_PRIVATE)
+                                    prefs.edit()
+                                        .remove("supabase_url")
+                                        .remove("supabase_anon_key")
+                                        .apply()
+                                    com.ekip.app.data.remote.SupabaseClientProvider.resetClient()
+                                    errorMessage = null
+                                    // Log in instantly using demo credentials
+                                    authViewModel.login("demo@ekip.com", "password")
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isPersian) "⚠️ ورود فوری به حالت دمو (بدون نیاز به دیتابیس)" else "⚠️ Enter Demo Mode Instantly",
+                                color = EkipTheme.colors.blue,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                 }
@@ -286,13 +320,13 @@ fun RegisterView(
                             .height(52.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (canCreate) EkipTheme.colors.fill else EkipTheme.colors.sep)
-                            .clickable(enabled = canCreate && uiState !is UiState.Loading) {
+                            .clickable(enabled = canCreate && registerState !is UiState.Loading) {
                                 focusManager.clearFocus()
                                 authViewModel.register(email, password, username, displayName, selectedLetter)
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (uiState is UiState.Loading) {
+                        if (registerState is UiState.Loading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
                                 color = EkipTheme.colors.fillText,

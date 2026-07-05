@@ -26,9 +26,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.ui.viewmodels.ProfileViewModel
 import com.ekip.app.data.model.UserProfile
+import com.ekip.app.util.localize
+import com.ekip.app.ui.components.SnackbarEffect
 import kotlinx.coroutines.delay
 
 private val avatarColors = listOf(
@@ -41,18 +45,24 @@ private val avatarColors = listOf(
 fun EditProfileView(
     isPersian: Boolean,
     currentProfile: UserProfile?,
+    snackbarHostState: SnackbarHostState,
     onSave: (displayName: String, bio: String, avatarLetter: String) -> Unit,
     onBack: () -> Unit,
     onNavigateToChangeAvatar: () -> Unit = {}
 ) {
-    val vm = remember { ProfileViewModel() }
+    val vm: ProfileViewModel = hiltViewModel()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
-    var displayName by remember { mutableStateOf(currentProfile?.displayName ?: "") }
-    var username by remember { mutableStateOf(currentProfile?.username ?: "") }
-    var bio by remember { mutableStateOf(currentProfile?.bio ?: "") }
-    var avatarLetter by remember { mutableStateOf(currentProfile?.avatarLetter?.take(1)?.uppercase() ?: "P") }
+    SnackbarEffect(events = vm.events, snackbarHostState = snackbarHostState, isPersian = isPersian)
+
+    val profileState = vm.profileState
+    val resolvedProfile = currentProfile ?: (profileState as? com.ekip.app.util.UiState.Success)?.data
+
+    var displayName by remember { mutableStateOf(resolvedProfile?.displayName?.localize(isPersian) ?: "") }
+    var username by remember { mutableStateOf(resolvedProfile?.username ?: "") }
+    var bio by remember { mutableStateOf(resolvedProfile?.bio?.localize(isPersian) ?: "") }
+    var avatarLetter by remember { mutableStateOf(resolvedProfile?.avatarLetter?.take(1)?.uppercase() ?: "P") }
     var selectedAvatarColor by remember { mutableStateOf(avatarColors[0]) }
     var isSaving by remember { mutableStateOf(false) }
     var pendingAvatarUri by remember { mutableStateOf<Uri?>(null) }
@@ -71,12 +81,12 @@ fun EditProfileView(
         vm.fetchProfile(null)
     }
 
-    LaunchedEffect(currentProfile) {
-        if (currentProfile != null) {
-            displayName = currentProfile.displayName
-            username = currentProfile.username
-            bio = currentProfile.bio
-            avatarLetter = currentProfile.avatarLetter?.take(1)?.uppercase() ?: "P"
+    LaunchedEffect(resolvedProfile, isPersian) {
+        if (resolvedProfile != null) {
+            displayName = resolvedProfile.displayName.localize(isPersian)
+            username = resolvedProfile.username
+            bio = resolvedProfile.bio?.localize(isPersian) ?: ""
+            avatarLetter = resolvedProfile.avatarLetter?.take(1)?.uppercase() ?: "P"
         }
     }
 
@@ -108,18 +118,33 @@ fun EditProfileView(
                 )
             },
             actions = {
+                val saveState = vm.saveState
+                val isCurrentlySaving = saveState is com.ekip.app.util.UiState.Loading
+
                 TextButton(
                     onClick = {
-                        isSaving = true
-                        onSave(displayName, bio, avatarLetter)
+                        focusManager.clearFocus()
+                        vm.saveProfile(displayName, bio, username) { success ->
+                            if (success) {
+                                onBack()
+                            }
+                        }
                     },
-                    enabled = displayName.isNotBlank()
+                    enabled = displayName.isNotBlank() && !isCurrentlySaving
                 ) {
-                    Text(
-                        text = if (isPersian) "ذخیره" else "Save",
-                        fontWeight = FontWeight.Bold,
-                        color = if (displayName.isNotBlank()) EkipTheme.colors.primary else EkipTheme.colors.t3
-                    )
+                    if (isCurrentlySaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = EkipTheme.colors.primary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = if (isPersian) "ذخیره" else "Save",
+                            fontWeight = FontWeight.Bold,
+                            color = if (displayName.isNotBlank()) EkipTheme.colors.primary else EkipTheme.colors.t3
+                        )
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -144,11 +169,11 @@ fun EditProfileView(
                     .clickable { photoPickerLauncher.launch("image/*") },
                 contentAlignment = Alignment.Center
             ) {
-                if (pendingAvatarUri != null || currentProfile?.avatarUrl != null) {
+                if (pendingAvatarUri != null || resolvedProfile?.avatarUrl != null) {
                     // Show Coil AsyncImage when avatar URL or pending URI exists
                     AsyncImage(
                         model = ImageRequest.Builder(context)
-                            .data(pendingAvatarUri ?: currentProfile?.avatarUrl)
+                            .data(pendingAvatarUri ?: resolvedProfile?.avatarUrl)
                             .crossfade(300)
                             .build(),
                         contentDescription = if (isPersian) "آواتار" else "Avatar",
@@ -196,7 +221,7 @@ fun EditProfileView(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Avatar letter color picker (only when no avatar URL)
-            if (currentProfile?.avatarUrl == null && pendingAvatarUri == null) {
+            if (resolvedProfile?.avatarUrl == null && pendingAvatarUri == null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -230,11 +255,7 @@ fun EditProfileView(
                         color = EkipTheme.colors.t3
                     )
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusEvent { event ->
-                        if (!event.isFocused) focusManager.clearFocus()
-                    },
+                modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = EkipTheme.colors.primary,
                     unfocusedBorderColor = EkipTheme.colors.bg3,

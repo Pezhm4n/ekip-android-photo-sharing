@@ -42,14 +42,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.ekip.app.data.model.Album
 import com.ekip.app.data.model.Group
 import com.ekip.app.data.model.GroupMember
+import com.ekip.app.data.model.Photo
+import coil.compose.AsyncImage
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.aspectRatio
 import com.ekip.app.ui.components.AlbumCardSkeleton
 import com.ekip.app.ui.components.EkipEmptyState
 import com.ekip.app.ui.components.ProfileItem
@@ -57,6 +63,7 @@ import com.ekip.app.ui.components.StackedAvatars
 import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.ui.viewmodels.GroupViewModel
 import com.ekip.app.util.UiState
+import com.ekip.app.util.localize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,9 +73,11 @@ fun GroupInteriorView(
     onBack: () -> Unit,
     onAlbumClick: (String) -> Unit,
     onCreateAlbum: () -> Unit,
-    onMemberClick: (String) -> Unit
+    onMemberClick: (String) -> Unit,
+    onSettingsClick: () -> Unit,
+    onPhotoClick: (String) -> Unit
 ) {
-    val vm: GroupViewModel = viewModel()
+    val vm: GroupViewModel = hiltViewModel()
     val tabs = if (isPersian) listOf("آلبوم‌ها", "اعضا", "عکس‌ها") else listOf("Albums", "Members", "Photos")
 
     LaunchedEffect(groupId) {
@@ -95,7 +104,7 @@ fun GroupInteriorView(
                 when (val state = vm.groupState) {
                     is UiState.Success -> {
                         Text(
-                            text = state.data.name,
+                            text = state.data.name.localize(isPersian),
                             fontWeight = FontWeight.Bold,
                             color = EkipTheme.colors.t1
                         )
@@ -110,10 +119,10 @@ fun GroupInteriorView(
                 }
             },
             actions = {
-                IconButton(onClick = { /* settings */ }) {
+                IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.MoreHoriz,
-                        contentDescription = if (isPersian) "بیشتر" else "More",
+                        contentDescription = if (isPersian) "تنظیمات" else "Settings",
                         tint = EkipTheme.colors.t1
                     )
                 }
@@ -135,7 +144,7 @@ fun GroupInteriorView(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = group.name.take(2).uppercase(),
+                        text = group.name.localize(isPersian).take(2).uppercase(),
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold,
                         color = EkipTheme.colors.t3
@@ -158,8 +167,8 @@ fun GroupInteriorView(
                                     profiles = members.map { m ->
                                         ProfileItem(
                                             id = m.userId,
-                                            avatarLetter = m.profile?.avatarLetter ?: "",
-                                            displayName = m.profile?.displayName ?: ""
+                                            avatarLetter = m.avatarLetter ?: "",
+                                            displayName = m.displayName
                                         )
                                     },
                                     avatarSize = 28.dp
@@ -246,7 +255,11 @@ fun GroupInteriorView(
                 isPersian = isPersian,
                 onMemberClick = onMemberClick
             )
-            2 -> PhotosTab(isPersian = isPersian)
+            2 -> PhotosTab(
+                photosState = vm.photosState,
+                isPersian = isPersian,
+                onPhotoClick = onPhotoClick
+            )
         }
     }
 }
@@ -286,6 +299,8 @@ private fun AlbumsTab(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(albums, key = { it.id }) { album ->
+                        val albumTitleLocalized = album.title.localize(isPersian)
+                        val albumDescLocalized = album.description.orEmpty().localize(isPersian)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -311,7 +326,7 @@ private fun AlbumsTab(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = album.name.take(2).uppercase(),
+                                        text = albumTitleLocalized.take(2).uppercase(),
                                         fontWeight = FontWeight.Bold,
                                         color = EkipTheme.colors.t3
                                     )
@@ -320,7 +335,7 @@ private fun AlbumsTab(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = album.name,
+                                            text = albumTitleLocalized,
                                             fontWeight = FontWeight.Bold,
                                             color = EkipTheme.colors.t1,
                                             maxLines = 1,
@@ -344,9 +359,9 @@ private fun AlbumsTab(
                                             }
                                         }
                                     }
-                                    if (album.description.isNotBlank()) {
+                                    if (albumDescLocalized.isNotBlank()) {
                                         Text(
-                                            text = album.description,
+                                            text = albumDescLocalized,
                                             fontSize = 12.sp,
                                             color = EkipTheme.colors.t3,
                                             maxLines = 1,
@@ -435,13 +450,72 @@ private fun MembersTab(
 }
 
 @Composable
-private fun PhotosTab(isPersian: Boolean) {
-    EkipEmptyState(
-        emoji = "🖼️",
-        title = if (isPersian) "عکس‌ها" else "Photos",
-        description = if (isPersian) "عکس‌های گروه در اینجا نمایش داده می‌شوند" else "Group photos will appear here",
-        isPersian = isPersian
-    )
+private fun PhotosTab(
+    photosState: UiState<List<Photo>>,
+    isPersian: Boolean,
+    onPhotoClick: (String) -> Unit
+) {
+    when (photosState) {
+        is UiState.Loading -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = EkipTheme.colors.primary
+                )
+            }
+        }
+        is UiState.Success -> {
+            val photos = photosState.data
+            if (photos.isEmpty()) {
+                EkipEmptyState(
+                    emoji = "🖼️",
+                    title = if (isPersian) "عکس‌ها" else "Photos",
+                    description = if (isPersian) "هیچ عکسی در این گروه آپلود نشده است" else "No photos have been uploaded to this group",
+                    isPersian = isPersian
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(photos.size) { index ->
+                        val photo = photos[index]
+                        Box(
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(EkipTheme.colors.bg3)
+                                .clickable { onPhotoClick(photo.id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = photo.url ?: photo.storagePath,
+                                contentDescription = photo.caption,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        is UiState.Error -> {
+            EkipEmptyState(
+                emoji = "⚠️",
+                title = if (isPersian) "خطا" else "Error",
+                description = photosState.message,
+                isPersian = isPersian
+            )
+        }
+        is UiState.Empty -> {}
+    }
 }
 
 @Composable
@@ -450,6 +524,8 @@ private fun MemberRow(
     isPersian: Boolean,
     onClick: () -> Unit
 ) {
+    val displayNameLocalized = member.displayName.localize(isPersian).ifEmpty { member.userId }
+    val avatarLetter = displayNameLocalized.take(1).uppercase().ifEmpty { "U" }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -465,11 +541,11 @@ private fun MemberRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(com.ekip.app.ui.components.getAvatarColor(member.profile?.avatarLetter ?: "")),
+                .background(com.ekip.app.ui.components.getAvatarColor(avatarLetter)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = (member.profile?.avatarLetter?.take(2) ?: "?").uppercase(),
+                text = avatarLetter.take(2).uppercase(),
                 color = EkipTheme.colors.onPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
@@ -478,14 +554,14 @@ private fun MemberRow(
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = member.profile?.displayName ?: member.userId,
+                text = displayNameLocalized,
                 fontWeight = FontWeight.Medium,
                 color = EkipTheme.colors.t1,
                 fontSize = 14.sp
             )
-            if (member.profile?.username != null) {
+            if (member.username.isNotEmpty()) {
                 Text(
-                    text = "@${member.profile?.username}",
+                    text = "@${member.username}",
                     fontSize = 12.sp,
                     color = EkipTheme.colors.t3
                 )

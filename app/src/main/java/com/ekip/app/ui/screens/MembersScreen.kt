@@ -52,7 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.ekip.app.data.model.GroupMember
 import com.ekip.app.ui.components.EkipEmptyState
 import com.ekip.app.ui.components.SnackbarEffect
@@ -60,6 +60,7 @@ import com.ekip.app.ui.components.getAvatarColor
 import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.ui.viewmodels.MembersViewModel
 import com.ekip.app.util.UiState
+import com.ekip.app.util.localize
 import com.ekip.app.util.rememberSnackbarHostState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,10 +72,10 @@ fun MembersView(
     onBack: () -> Unit,
     maxMembers: Int = 50
 ) {
-    val vm: MembersViewModel = viewModel()
+    val vm: MembersViewModel = hiltViewModel()
     val snackbarHostState = rememberSnackbarHostState()
 
-    SnackbarEffect(events = vm.events, snackbarHostState = snackbarHostState)
+    SnackbarEffect(events = vm.events, snackbarHostState = snackbarHostState, isPersian = isPersian)
 
     Column(
         modifier = Modifier
@@ -293,6 +294,7 @@ private fun PendingMemberItem(
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
+    val displayNameLocalized = member.displayName.localize(isPersian)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -303,11 +305,11 @@ private fun PendingMemberItem(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(getAvatarColor(member.displayName)),
+                .background(getAvatarColor(displayNameLocalized)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = (member.displayName.take(2)).uppercase(),
+                text = (displayNameLocalized.take(2)).uppercase(),
                 color = EkipTheme.colors.onPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
@@ -318,7 +320,7 @@ private fun PendingMemberItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = member.displayName,
+                text = displayNameLocalized,
                 fontWeight = FontWeight.Medium,
                 color = EkipTheme.colors.t1,
                 fontSize = 14.sp,
@@ -389,6 +391,7 @@ private fun MemberItem(
     onMakeAdmin: (() -> Unit)?
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val displayNameLocalized = member.displayName.localize(isPersian)
 
     Row(
         modifier = Modifier
@@ -400,11 +403,11 @@ private fun MemberItem(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(getAvatarColor(member.displayName)),
+                .background(getAvatarColor(displayNameLocalized)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = member.displayName.take(2).uppercase(),
+                text = displayNameLocalized.take(2).uppercase(),
                 color = EkipTheme.colors.onPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
@@ -415,7 +418,7 @@ private fun MemberItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = member.displayName,
+                text = displayNameLocalized,
                 fontWeight = FontWeight.Medium,
                 color = EkipTheme.colors.t1,
                 fontSize = 14.sp,

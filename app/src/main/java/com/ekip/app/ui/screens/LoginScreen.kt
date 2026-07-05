@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.ui.viewmodels.AuthViewModel
 import com.ekip.app.util.UiState
@@ -72,7 +75,8 @@ fun LoginView(
     authViewModel: AuthViewModel
 ) {
     val uiState by authViewModel.uiState.collectAsState()
-    val isLoggedIn by authViewModel.isLoggedIn.collectAsState()
+    val loginState = uiState.loginState
+    val isLoggedIn = uiState.isLoggedIn
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
@@ -83,10 +87,10 @@ fun LoginView(
 
     val shakeAnimation = remember { Animatable(0f) }
 
-    LaunchedEffect(uiState) {
-        when (uiState) {
+    LaunchedEffect(loginState) {
+        when (loginState) {
             is UiState.Error -> {
-                errorMessage = (uiState as UiState.Error).message
+                errorMessage = (loginState as UiState.Error).message
                 // Trigger shake animation
                 shakeAnimation.animateTo(
                     targetValue = 0f,
@@ -128,7 +132,34 @@ fun LoginView(
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(100.dp))
+        // Top Row with "Enter Demo" Button aligned to the top right
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Demo Mode Button (Right side)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(EkipTheme.colors.card)
+                    .clickable {
+                        authViewModel.loginDemo()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (isPersian) "ورود به دمو" else "Enter Demo",
+                    color = EkipTheme.colors.blue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Camera/photo icon at top
         Box(
@@ -155,7 +186,7 @@ fun LoginView(
                 .padding(horizontal = 24.dp)
                 .then(
                     if (errorMessage != null) {
-                        Modifier.offset { IntOffset(shakeAnimation.value.dp.toPx(), 0) }
+                        Modifier.offset { IntOffset(shakeAnimation.value.dp.toPx().roundToInt(), 0) }
                     } else {
                         Modifier
                     }
@@ -178,15 +209,15 @@ fun LoginView(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Email field
+                // Email or Username field
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it; errorMessage = null },
-                    label = { Text(if (isPersian) "ایمیل" else "Email") },
+                    label = { Text(if (isPersian) "ایمیل یا نام کاربری" else "Email or Username") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
+                        keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Next
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -245,7 +276,7 @@ fun LoginView(
                 // Error message
                 if (errorMessage != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
@@ -259,6 +290,37 @@ fun LoginView(
                             color = EkipTheme.colors.red,
                             fontSize = 14.sp
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Action link to revert/enter demo mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val context = com.ekip.app.EkipApplication.instance
+                                    val prefs = context.getSharedPreferences("ekip_prefs", android.content.Context.MODE_PRIVATE)
+                                    prefs.edit()
+                                        .remove("supabase_url")
+                                        .remove("supabase_anon_key")
+                                        .apply()
+                                    com.ekip.app.data.remote.SupabaseClientProvider.resetClient()
+                                    errorMessage = null
+                                    // Log in instantly using demo credentials
+                                    authViewModel.login("demo@ekip.com", "password")
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isPersian) "⚠️ ورود فوری به حالت دمو (بدون نیاز به دیتابیس)" else "⚠️ Enter Demo Mode Instantly",
+                                color = EkipTheme.colors.blue,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                            )
+                        }
                     }
                 }
 
@@ -271,13 +333,13 @@ fun LoginView(
                         .height(52.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(EkipTheme.colors.fill)
-                        .clickable(enabled = uiState !is UiState.Loading) {
+                        .clickable(enabled = loginState !is UiState.Loading) {
                             focusManager.clearFocus()
                             authViewModel.login(email, password)
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (uiState is UiState.Loading) {
+                    if (loginState is UiState.Loading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),
                             color = EkipTheme.colors.fillText,

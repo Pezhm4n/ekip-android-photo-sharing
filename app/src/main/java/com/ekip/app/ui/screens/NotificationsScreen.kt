@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,7 @@ import com.ekip.app.ui.components.EkipEmptyState
 import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.ui.viewmodels.NotificationsViewModel
 import com.ekip.app.util.UiState
+import com.ekip.app.util.localize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +54,7 @@ fun NotificationsView(
     onBack: () -> Unit,
     onNotificationClick: (entityType: String, entityId: String) -> Unit
 ) {
-    val vm = remember { NotificationsViewModel() }
+    val vm: NotificationsViewModel = hiltViewModel()
 
     Column(
         modifier = Modifier
@@ -204,7 +206,7 @@ private fun NotificationItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = notification.body.ifBlank { notification.type },
+                text = notification.body.localize(isPersian).ifBlank { notification.type },
                 fontSize = 14.sp,
                 fontWeight = if (isRead) FontWeight.Normal else FontWeight.Medium,
                 color = if (isRead) EkipTheme.colors.t2 else EkipTheme.colors.t1,

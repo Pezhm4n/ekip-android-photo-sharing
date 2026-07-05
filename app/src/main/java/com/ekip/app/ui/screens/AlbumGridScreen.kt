@@ -44,7 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ekip.app.ui.components.EkipEmptyState
@@ -52,8 +52,9 @@ import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.ui.viewmodels.AlbumViewModel
 import com.ekip.app.ui.viewmodels.SortOrder
 import com.ekip.app.util.UiState
+import com.ekip.app.data.remote.DemoData
+import com.ekip.app.util.localize
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
 import android.graphics.drawable.ColorDrawable
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +66,7 @@ fun AlbumGridView(
     onBack: () -> Unit,
     onPhotoClick: (String) -> Unit
 ) {
-    val vm: AlbumViewModel = viewModel()
+    val vm: AlbumViewModel = hiltViewModel()
     val gridState = rememberLazyGridState()
 
     val shouldLoadMore by remember {
@@ -97,8 +98,10 @@ fun AlbumGridView(
                 }
             },
             title = {
+                val album = remember(albumId) { DemoData.albums.firstOrNull { it.id == albumId } }
+                val displayTitle = album?.title?.localize(isPersian) ?: albumName.ifBlank { if (isPersian) "آلبوم" else "Album" }
                 Text(
-                    text = albumName,
+                    text = displayTitle,
                     fontWeight = FontWeight.Bold,
                     color = EkipTheme.colors.t1
                 )
@@ -188,12 +191,12 @@ fun AlbumGridView(
                             ) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
-                                        .data(photo.storagePath)
+                                        .data(photo.url ?: photo.storagePath)
                                         .crossfade(300)
                                         .placeholder(ColorDrawable(android.graphics.Color.TRANSPARENT))
                                         .error(ColorDrawable(android.graphics.Color.LTGRAY))
                                         .build(),
-                                    contentDescription = photo.caption ?: if (isPersian) "عکس" else "Photo",
+                                    contentDescription = photo.caption?.localize(isPersian) ?: if (isPersian) "عکس" else "Photo",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -252,7 +255,3 @@ fun AlbumGridView(
         }
     }
 }
-
-// Note: ImageRequest is from coil library; placeholder/error use simple ColorDrawable fallbacks
-private val placeholderColor = EkipTheme.colors.bg3
-private val errorColor = EkipTheme.colors.error
