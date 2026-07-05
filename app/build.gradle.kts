@@ -5,7 +5,6 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.hilt)
-  id("kotlin-kapt")
 }
 
 import java.util.Properties
@@ -29,13 +28,19 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+    val supabaseUrlEnv = System.getenv("SUPABASE_URL") ?: ""
+    val supabaseAnonKeyEnv = System.getenv("SUPABASE_ANON_KEY") ?: ""
+
+    val finalSupabaseUrl = if (supabaseUrlEnv.isNotEmpty()) supabaseUrlEnv else localProps.getProperty("SUPABASE_URL", "https://txtwxxlonjqgkrxnmadw.supabase.co")
+    val finalSupabaseAnonKey = if (supabaseAnonKeyEnv.isNotEmpty()) supabaseAnonKeyEnv else localProps.getProperty("SUPABASE_ANON_KEY", "sb_publishable_cwYY_zJL_vcD8sinraA4WQ_l7A4gdyP")
+
     buildConfigField(
       "String", "SUPABASE_URL",
-      "\"${localProps.getProperty("SUPABASE_URL", "https://placeholder.supabase.co")}\""
+      "\"$finalSupabaseUrl\""
     )
     buildConfigField(
       "String", "SUPABASE_ANON_KEY",
-      "\"${localProps.getProperty("SUPABASE_ANON_KEY", "placeholder")}\""
+      "\"$finalSupabaseAnonKey\""
     )
   }
 
@@ -78,9 +83,7 @@ android {
     compose = true
     buildConfig = true
   }
-  kapt {
-    correctErrorTypes = true
-  }
+
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
@@ -111,7 +114,6 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.crashlytics)
   androidTestImplementation(libs.benchmark.macro.junit4)
@@ -123,6 +125,7 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
+  implementation(libs.play.services.barcode.scanning)
   implementation(libs.retrofit)
   implementation(libs.supabase.postgrest)
   implementation(libs.supabase.auth)
@@ -130,6 +133,9 @@ dependencies {
   implementation(libs.supabase.realtime)
   implementation(libs.supabase.kt)
   implementation(libs.ktor.client.android)
+  implementation(libs.ktor.client.core)
+  implementation(libs.ktor.client.content.negotiation)
+  implementation(libs.ktor.serialization.kotlinx.json)
   implementation(libs.hilt.android)
   implementation(libs.hilt.navigation.compose)
   implementation(libs.security.crypto)
@@ -143,6 +149,8 @@ dependencies {
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)
+  testImplementation(libs.hilt.android.testing)
+  "kspTest"(libs.hilt.compiler)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
@@ -152,5 +160,5 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
-  "kapt"(libs.hilt.compiler)
+  "ksp"(libs.hilt.compiler)
 }

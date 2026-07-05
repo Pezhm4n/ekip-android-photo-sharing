@@ -40,11 +40,3 @@ temp_*.txt
 # ── Internal docs (agent/setup instructions — not for public) ─────────────────
 ekip-agent-task.md
 ekip-db-README.md
-
-# ── Build outputs (APK — distribute via GitHub Releases) ───
-*.apk
-
-.git_corrupt_bak/
-
-# Build artifacts and recovery files
-reconstruct_repo.py

@@ -14,11 +14,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.example.**$$serializer { *; }
--keepclassmembers class com.example.** {
+-keep,includedescriptorclasses class com.ekip.app.**$$serializer { *; }
+-keepclassmembers class com.ekip.app.** {
     *** Companion;
 }
--keepclasseswithmembers class com.example.** {
+-keepclasseswithmembers class com.ekip.app.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
@@ -98,7 +98,7 @@
 -dontwarn timber.log.Timber
 
 # ── Ekip App Models ────────────────────────────────────────────────────
--keep class com.example.data.model.** { *; }
--keep class com.example.data.local.** { *; }
--keep class com.example.util.EkipError { *; }
--keep class com.example.di.** { *; }
+-keep class com.ekip.app.data.model.** { *; }
+-keep class com.ekip.app.data.local.** { *; }
+-keep class com.ekip.app.util.EkipError { *; }
+-keep class com.ekip.app.di.** { *; }
