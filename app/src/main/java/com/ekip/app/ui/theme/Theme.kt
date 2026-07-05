@@ -73,7 +73,6 @@ val AppTypography = Typography(
 
 val LocalEkipColors = staticCompositionLocalOf { EkipColors() }
 val LocalEkipGradients = staticCompositionLocalOf { EkipGradients() }
-val LocalEkipShapes = staticCompositionLocalOf { AppShapes }
 
 object EkipTheme {
     val colors: EkipColors
@@ -82,7 +81,7 @@ object EkipTheme {
     val gradients: EkipGradients
         @Composable get() = LocalEkipGradients.current
 
-    val shapes: Shapes
+    val shapes: EkipShapes
         @Composable get() = LocalEkipShapes.current
 }
 
@@ -119,11 +118,11 @@ fun EkipTheme(
     CompositionLocalProvider(
         LocalEkipColors provides ekipColors,
         LocalEkipGradients provides EkipGradients(),
-        LocalEkipShapes provides AppShapes
+        LocalEkipShapes provides EkipShapes()
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            shapes = AppShapes,
+            shapes = EkipMaterialShapes,
             typography = AppTypography,
             content = content
         )

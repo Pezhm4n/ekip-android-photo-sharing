@@ -32,13 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ekip.app.ui.theme.EkipTheme
-
-data class ProfileItem(
-    val id: String,
-    val username: String,
-    val displayName: String,
-    val avatarLetter: String
-)
+import com.ekip.app.util.localize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,9 +77,17 @@ fun SelectMembersSheet(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
                         if (allSelected) {
-                            members.forEach { onToggle(it.id) }
+                            members.forEach { m ->
+                                if (m.id in selectedIds) {
+                                    onToggle(m.id)
+                                }
+                            }
                         } else {
-                            members.forEach { onToggle(it.id) }
+                            members.forEach { m ->
+                                if (m.id !in selectedIds) {
+                                    onToggle(m.id)
+                                }
+                            }
                         }
                     }
                 )
@@ -105,6 +107,7 @@ fun SelectMembersSheet(
                 items(members, key = { it.id }) { member ->
                     CheckboxMemberRow(
                         member = member,
+                        isPersian = isPersian,
                         isSelected = member.id in selectedIds,
                         onToggle = { onToggle(member.id) }
                     )
@@ -144,6 +147,7 @@ fun SelectMembersSheet(
 @Composable
 fun CheckboxMemberRow(
     member: ProfileItem,
+    isPersian: Boolean,
     isSelected: Boolean,
     onToggle: () -> Unit
 ) {
@@ -185,8 +189,9 @@ fun CheckboxMemberRow(
 
         // Display name + username
         Column(modifier = Modifier.weight(1f)) {
+            val displayNameLocalized = member.displayName.localize(isPersian)
             Text(
-                text = member.displayName,
+                text = displayNameLocalized,
                 color = EkipTheme.colors.t1,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium

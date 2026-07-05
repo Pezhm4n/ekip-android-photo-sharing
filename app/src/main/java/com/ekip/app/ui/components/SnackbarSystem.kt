@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ekip.app.ui.theme.EkipTheme
 import com.ekip.app.util.UiEvent
+import com.ekip.app.util.localize
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 
@@ -25,13 +26,14 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun SnackbarEffect(
     events: Flow<UiEvent>,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    isPersian: Boolean
 ) {
     LaunchedEffect(Unit) {
         events.collectLatest { event ->
             when (event) {
                 is UiEvent.ShowSnackbar -> {
-                    snackbarHostState.showSnackbar(event.message)
+                    snackbarHostState.showSnackbar(event.message.localize(isPersian))
                 }
                 else -> { /* other events handled elsewhere */ }
             }

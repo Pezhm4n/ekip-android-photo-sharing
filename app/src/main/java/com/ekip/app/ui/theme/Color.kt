@@ -6,26 +6,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // ---------- Core Palette ----------
-private val BgColor = Color(0xFFF8F6F2)
-private val Bg2Color = Color(0xFFF2EFE9)
-private val Bg3Color = Color(0xFFE8E4DC)
-private val CardColor = Color(0xFFFFFFFF)
+val BgColor = Color(0xFFF8F6F2)
+val Bg2Color = Color(0xFFF2EFE9)
+val Bg3Color = Color(0xFFE8E4DC)
+val CardColor = Color(0xFFFFFFFF)
 
-private val T1Color = Color(0xFF1D1B1A)
-private val T2Color = Color(0xFF6B6660)
-private val T3Color = Color(0xFFA59F96)
-private val T4Color = Color(0xFFD0CAC0)
+val T1Color = Color(0xFF1D1B1A)
+val T2Color = Color(0xFF6B6660)
+val T3Color = Color(0xFFA59F96)
+val T4Color = Color(0xFFD0CAC0)
 
-private val SepColor = Color(0xFFE8E4DC)
-private val Sep2Color = Color(0xFF6B6660)
+val SepColor = Color(0xFFE8E4DC)
+val Sep2Color = Color(0xFF6B6660)
 
-private val BlueAccent = Color(0xFF4D96FF)
-private val GreenAccent = Color(0xFF34C759)
-private val RedAccent = Color(0xFFFF3B30)
-private val OrangeAccent = Color(0xFFFF9500)
+val BlueAccent = Color(0xFF4D96FF)
+val GreenAccent = Color(0xFF34C759)
+val RedAccent = Color(0xFFFF3B30)
+val OrangeAccent = Color(0xFFFF9500)
 
-private val FillElement = Color(0xFF1D1B1A)
-private val FillElementText = Color(0xFFF8F6F2)
+val FillElement = Color(0xFF1D1B1A)
+val FillElementText = Color(0xFFF8F6F2)
 
 /**
  * Ekip design‑system colours.

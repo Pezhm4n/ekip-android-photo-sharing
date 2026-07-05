@@ -42,6 +42,7 @@ fun getAvatarColor(letter: String): Color {
 
 data class ProfileItem(
     val id: String,
+    val username: String = "",
     val avatarLetter: String = "",
     val avatarUrl: String? = null,
     val displayName: String = ""

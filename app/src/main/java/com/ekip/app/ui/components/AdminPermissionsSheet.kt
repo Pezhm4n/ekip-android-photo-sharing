@@ -2,6 +2,7 @@ package com.ekip.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ekip.app.data.model.GroupMember
 import com.ekip.app.ui.theme.EkipTheme
+import com.ekip.app.util.localize
 
 /**
  * BottomSheet for fine-grained permission control over group members.
@@ -112,11 +114,13 @@ private fun PermissionRow(
     var createChecked by remember { mutableStateOf(member.canCreateAlbums) }
     var deleteChecked by remember { mutableStateOf(member.canDeleteOthers) }
 
+    val displayNameLocalized = member.displayName.localize(isPersian)
+
     Column(modifier = Modifier.padding(vertical = 12.dp)) {
         // ── User info row ──────────────────────────────────────────────
         Row(verticalAlignment = Alignment.CenterVertically) {
             ColoredAvatar(
-                letter = member.avatarLetter,
+                letter = member.avatarLetter ?: "",
                 avatarUrl = member.avatarUrl,
                 avatarSize = 36.dp
             )
@@ -125,7 +129,7 @@ private fun PermissionRow(
 
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = member.displayName,
+                    text = displayNameLocalized,
                     fontWeight = FontWeight.Bold,
                     color = EkipTheme.colors.t1
                 )
@@ -150,19 +154,19 @@ private fun PermissionRow(
                 label = if (isPersian) "دعوت" else "Invite",
                 checked = inviteChecked,
                 onCheckedChange = { inviteChecked = it; onToggleInvite(it) },
-                contentDescription = if (isPersian) "اجازه دعوت برای ${member.displayName}" else "Invite permission for ${member.displayName}"
+                contentDescription = if (isPersian) "اجازه دعوت برای $displayNameLocalized" else "Invite permission for $displayNameLocalized"
             )
             PermissionSwitch(
                 label = if (isPersian) "آلبوم" else "Album",
                 checked = createChecked,
                 onCheckedChange = { createChecked = it; onToggleCreateAlbums(it) },
-                contentDescription = if (isPersian) "اجازه ساخت آلبوم برای ${member.displayName}" else "Album creation permission for ${member.displayName}"
+                contentDescription = if (isPersian) "اجازه ساخت آلبوم برای $displayNameLocalized" else "Album creation permission for $displayNameLocalized"
             )
             PermissionSwitch(
                 label = if (isPersian) "حذف" else "Delete",
                 checked = deleteChecked,
                 onCheckedChange = { deleteChecked = it; onToggleDelete(it) },
-                contentDescription = if (isPersian) "اجازه حذف برای ${member.displayName}" else "Delete permission for ${member.displayName}"
+                contentDescription = if (isPersian) "اجازه حذف برای $displayNameLocalized" else "Delete permission for $displayNameLocalized"
             )
         }
     }

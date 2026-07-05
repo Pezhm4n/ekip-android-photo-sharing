@@ -116,7 +116,6 @@ fun QRScannerOverlay(
                                                         imageProxy.close()
                                                         val token = value.removePrefix("ekip://join/")
                                                         onQRDetected(token)
-                                                        return@addOnSuccessListener
                                                     }
                                                 }
                                             }

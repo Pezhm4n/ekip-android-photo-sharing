@@ -31,6 +31,7 @@ import com.ekip.app.ui.theme.EkipTheme
 /**
  * Shimmer animation modifier for skeleton loading placeholders.
  */
+@Composable
 fun Modifier.shimmerEffect(
     isShimmering: Boolean = true,
     widthOfShadowBrush: Float = 500f,

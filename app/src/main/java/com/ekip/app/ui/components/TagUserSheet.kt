@@ -32,6 +32,7 @@ import com.ekip.app.util.UiState
  * - "select_members" → only show members in authorizedUserIds
  * - "only_me" → tagging disabled, shows info message
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TagUserSheet(
     isPersian: Boolean,
@@ -109,6 +110,7 @@ fun TagUserSheet(
                             items(visibleMembers, key = { it.id }) { member ->
                                 CheckboxMemberRow(
                                     member = member,
+                                    isPersian = isPersian,
                                     isSelected = false,
                                     onToggle = { onTagUser(member.id) }
                                 )
@@ -131,6 +133,7 @@ fun TagUserSheet(
                         items(members, key = { it.id }) { member ->
                             CheckboxMemberRow(
                                 member = member,
+                                isPersian = isPersian,
                                 isSelected = false,
                                 onToggle = { onTagUser(member.id) }
                             )

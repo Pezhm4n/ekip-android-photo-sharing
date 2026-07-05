@@ -2,8 +2,8 @@
     <string name="app_name">Ekip</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_title">Preserve Memories,\nTogether.</string>
-    <string name="onboarding_subtitle">An intimate, high-fidelity photo journal designed for real-world groups and close circles.</string>
+    <string name="onboarding_title">Share Memories,\nWith Close Friends.</string>
+    <string name="onboarding_subtitle">Create a private space for your family, travel buddies, or close friends. Share life\'s best moments securely with the people who matter most.</string>
     <string name="onboarding_button">Let\'s Begin</string>
 
     <!-- Bottom Bar / Navigation -->

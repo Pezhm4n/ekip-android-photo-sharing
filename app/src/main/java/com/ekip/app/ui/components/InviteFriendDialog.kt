@@ -32,6 +32,7 @@ fun InviteFriendDialog(
 ) {
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val groupRepo = remember { GroupRepository() }
 
     var inviteUrl by remember { mutableStateOf("") }
@@ -44,8 +45,8 @@ fun InviteFriendDialog(
         isLoading = true
         val result = groupRepo.generateInviteLink(groupId)
         result.fold(
-            onSuccess = { token ->
-                inviteUrl = "ekip://join/$token"
+            onSuccess = { invite ->
+                inviteUrl = "ekip://join/${invite.token}"
                 isLoading = false
             },
             onFailure = { e ->
@@ -118,8 +119,8 @@ fun InviteFriendDialog(
                         scope.launch {
                             val result = groupRepo.generateInviteLink(groupId)
                             result.fold(
-                                onSuccess = { token ->
-                                    inviteUrl = "ekip://join/$token"
+                                onSuccess = { invite ->
+                                    inviteUrl = "ekip://join/${invite.token}"
                                     isLoading = false
                                 },
                                 onFailure = { e ->
@@ -190,8 +191,7 @@ fun InviteFriendDialog(
                                 type = "text/plain"
                                 putExtra(android.content.Intent.EXTRA_TEXT, inviteUrl)
                             }
-                            (androidx.compose.ui.platform.LocalContext.current)
-                                .startActivity(android.content.Intent.createChooser(shareIntent, "Share"))
+                            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share"))
                         },
                         modifier = Modifier
                             .fillMaxWidth()

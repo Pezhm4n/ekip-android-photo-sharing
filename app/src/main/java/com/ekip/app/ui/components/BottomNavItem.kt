@@ -21,10 +21,12 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,6 +128,88 @@ fun BottomNavItem(
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
             color = tint,
             modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+fun EkipBottomNavigationBar(
+    currentRoute: String?,
+    isPersian: Boolean,
+    onNavigate: (String) -> Unit,
+    onFabClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(80.dp)
+            .background(EkipTheme.colors.surface)
+            .border(
+                0.5.dp, 
+                EkipTheme.colors.sep, 
+                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceAround
+    ) {
+        // Home
+        BottomNavItem(
+            destination = BottomNavDestination.HOME,
+            isSelected = currentRoute == com.ekip.app.navigation.Screen.Home.route,
+            onClick = { onNavigate(com.ekip.app.navigation.Screen.Home.route) },
+            isPersian = isPersian,
+            modifier = Modifier.weight(1f)
+        )
+
+        // Explore
+        BottomNavItem(
+            destination = BottomNavDestination.EXPLORE,
+            isSelected = currentRoute == com.ekip.app.navigation.Screen.Explore.route,
+            onClick = { onNavigate(com.ekip.app.navigation.Screen.Explore.route) },
+            isPersian = isPersian,
+            modifier = Modifier.weight(1f)
+        )
+
+        // FAB Central Plus Button
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.FloatingActionButton(
+                onClick = onFabClick,
+                shape = CircleShape,
+                containerColor = EkipTheme.colors.fill,
+                contentColor = EkipTheme.colors.fillText,
+                modifier = Modifier.size(56.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = if (isPersian) "اقدام سریع" else "Quick Actions",
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+
+        // Notifications
+        BottomNavItem(
+            destination = BottomNavDestination.NOTIFICATIONS,
+            isSelected = currentRoute == com.ekip.app.navigation.Screen.Notifications.route,
+            onClick = { onNavigate(com.ekip.app.navigation.Screen.Notifications.route) },
+            isPersian = isPersian,
+            modifier = Modifier.weight(1f)
+        )
+
+        // Profile
+        BottomNavItem(
+            destination = BottomNavDestination.PROFILE,
+            isSelected = currentRoute == com.ekip.app.navigation.Screen.Profile.route,
+            onClick = { onNavigate(com.ekip.app.navigation.Screen.Profile.route) },
+            isPersian = isPersian,
+            modifier = Modifier.weight(1f)
         )
     }
 }
