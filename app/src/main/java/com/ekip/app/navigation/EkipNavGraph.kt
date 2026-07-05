@@ -29,10 +29,20 @@ import com.ekip.app.ui.screens.MembersView
 import com.ekip.app.ui.screens.NotificationsView
 import com.ekip.app.ui.screens.OnboardingView
 import com.ekip.app.ui.screens.PhotoDetailView
+import com.ekip.app.ui.screens.PhotoVersionsView
 import com.ekip.app.ui.screens.ProfileView
 import com.ekip.app.ui.screens.RegisterView
 import com.ekip.app.ui.screens.UploadView
 import com.ekip.app.ui.viewmodels.AuthViewModel
+import com.ekip.app.ui.viewmodels.HomeViewModel
+import com.ekip.app.ui.viewmodels.ProfileViewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.ekip.app.util.UiState
+import com.ekip.app.util.localize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.navigation.compose.hiltViewModel
 
 private const val NAV_ANIM_DURATION = 320
 
@@ -42,7 +52,14 @@ fun EkipNavGraph(
     startDestination: String,
     snackbarHostState: SnackbarHostState,
     authViewModel: AuthViewModel,
+    homeViewModel: HomeViewModel,
+    currentUserId: String,
     isPersian: Boolean,
+    onToggleLanguage: () -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: (Boolean) -> Unit,
+    onCreateGroup: () -> Unit,
+    onCreateAlbum: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     NavHost(
@@ -83,7 +100,7 @@ fun EkipNavGraph(
                 isPersian = isPersian,
                 onContinue = {
                     navController.navigate(Screen.Login.route) {
-                        popUpTo(Screen.Onboarding.route) { inclusive = true }
+                        popUpTo(Screen.Onboarding.route) { this.inclusive = true }
                     }
                 }
             )
@@ -121,9 +138,23 @@ fun EkipNavGraph(
 
         // Home
         composable(route = Screen.Home.route) {
+            val authState by authViewModel.uiState.collectAsState()
+            val userProfile = remember(authState) {
+                when {
+                    authState.loginState is UiState.Success -> (authState.loginState as UiState.Success<com.ekip.app.data.model.UserProfile>).data
+                    authState.registerState is UiState.Success -> (authState.registerState as UiState.Success<com.ekip.app.data.model.UserProfile>).data
+                    authState.sessionRestoreState is UiState.Success -> (authState.sessionRestoreState as UiState.Success<com.ekip.app.data.model.UserProfile>).data
+                    else -> null
+                }
+            }
             HomeView(
                 isPersian = isPersian,
-                onCreateGroup = { /* Group creation is handled via dialog in HomeScreen */ },
+                currentUserId = currentUserId,
+                vm = homeViewModel,
+                userDisplayName = userProfile?.displayName,
+                userAvatarLetter = userProfile?.avatarLetter,
+                onToggleLanguage = onToggleLanguage,
+                onCreateGroup = onCreateGroup,
                 onGroupClick = { groupId ->
                     navController.navigate(Screen.GroupInterior.createRoute(groupId))
                 },
@@ -142,8 +173,7 @@ fun EkipNavGraph(
         // Group Interior
         composable(
             route = Screen.GroupInterior.ROUTE,
-            arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
-            deepLinks = listOf(navDeepLink { uriPattern = "ekip://join/{token}" })
+            arguments = listOf(navArgument("groupId") { type = NavType.StringType })
         ) { backStackEntry ->
             val groupId = backStackEntry.arguments?.getString("groupId") ?: return@composable
             GroupInteriorView(
@@ -153,9 +183,15 @@ fun EkipNavGraph(
                 onAlbumClick = { albumId ->
                     navController.navigate(Screen.Album.createRoute(groupId, albumId))
                 },
-                onCreateAlbum = { /* CreateAlbumDialog shown via state in GroupInteriorScreen */ },
+                onCreateAlbum = { onCreateAlbum(groupId) },
                 onMemberClick = { memberId ->
                     navController.navigate(Screen.Members.route)
+                },
+                onSettingsClick = {
+                    navController.navigate(Screen.GroupSettings.createRoute(groupId))
+                },
+                onPhotoClick = { photoId ->
+                    navController.navigate(Screen.PhotoDetail.createRoute(photoId))
                 }
             )
         }
@@ -189,6 +225,21 @@ fun EkipNavGraph(
             PhotoDetailView(
                 photoId = photoId,
                 isPersian = isPersian,
+                onBack = { navController.popBackStack() },
+                onNavigateToVersions = { navController.navigate(Screen.PhotoVersions.createRoute(photoId)) }
+            )
+        }
+
+        // Photo Versions
+        composable(
+            route = Screen.PhotoVersions.ROUTE,
+            arguments = listOf(navArgument("photoId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val photoId = backStackEntry.arguments?.getString("photoId") ?: return@composable
+            PhotoVersionsView(
+                isPersian = isPersian,
+                photoId = photoId,
+                isAdmin = true, // We can default to true to allow complete editing/setting active version
                 onBack = { navController.popBackStack() }
             )
         }
@@ -214,19 +265,104 @@ fun EkipNavGraph(
 
         // Profile
         composable(route = Screen.Profile.route) {
+            val profileVm: ProfileViewModel = hiltViewModel()
+            LaunchedEffect(Unit) {
+                profileVm.fetchProfile(null)
+            }
+            val profileState = profileVm.profileState
+            val authState by authViewModel.uiState.collectAsState()
+
+            val fallbackProfile = remember(authState) {
+                when {
+                    authState.loginState is UiState.Success -> (authState.loginState as UiState.Success<com.ekip.app.data.model.UserProfile>).data
+                    authState.registerState is UiState.Success -> (authState.registerState as UiState.Success<com.ekip.app.data.model.UserProfile>).data
+                    authState.sessionRestoreState is UiState.Success -> (authState.sessionRestoreState as UiState.Success<com.ekip.app.data.model.UserProfile>).data
+                    else -> null
+                }
+            }
+
+            val userName = remember(profileState, fallbackProfile, isPersian) {
+                when (profileState) {
+                    is UiState.Success -> profileState.data.displayName.localize(isPersian)
+                    else -> fallbackProfile?.displayName?.localize(isPersian)
+                        ?: if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                            com.ekip.app.data.remote.DemoData.currentUser.displayName.localize(isPersian)
+                        } else {
+                            if (isPersian) "کاربر" else "User"
+                        }
+                }
+            }
+
+            val userHandle = remember(profileState, fallbackProfile) {
+                when (profileState) {
+                    is UiState.Success -> "@${profileState.data.username}"
+                    else -> fallbackProfile?.let { "@${it.username}" }
+                        ?: if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                            "@${com.ekip.app.data.remote.DemoData.currentUser.username}"
+                        } else {
+                            "@user"
+                        }
+                }
+            }
+
+            val userBio = remember(profileState, fallbackProfile, isPersian) {
+                when (profileState) {
+                    is UiState.Success -> (profileState.data.bio ?: "").localize(isPersian)
+                    else -> fallbackProfile?.bio?.localize(isPersian)
+                        ?: if (com.ekip.app.data.remote.DemoData.isDemoMode) {
+                            (com.ekip.app.data.remote.DemoData.currentUser.bio ?: "").localize(isPersian)
+                        } else {
+                            ""
+                        }
+                }
+            }
+
+            val createdAt = remember(profileState, fallbackProfile) {
+                when (profileState) {
+                    is UiState.Success -> profileState.data.createdAt
+                    else -> fallbackProfile?.createdAt
+                }
+            }
+
+            val avatarUrl = remember(profileState, fallbackProfile) {
+                when (profileState) {
+                    is UiState.Success -> profileState.data.avatarUrl
+                    else -> fallbackProfile?.avatarUrl
+                }
+            }
+
+            val avatarLetter = remember(profileState, fallbackProfile) {
+                when (profileState) {
+                    is UiState.Success -> profileState.data.avatarLetter
+                    else -> fallbackProfile?.avatarLetter
+                }
+            }
+
             ProfileView(
                 isPersian = isPersian,
-                userName = "User",
-                userHandle = "@user",
-                userBio = "",
-                userBioFa = "",
-                isDarkTheme = false,
-                onToggleTheme = { /* Theme toggle — planned for next release */ },
-                onToggleLanguage = { /* Language toggle — planned for next release */ },
+                userName = userName,
+                userHandle = userHandle,
+                userBio = userBio,
+                userBioFa = userBio,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                onToggleLanguage = onToggleLanguage,
                 onEditProfileClick = {
                     navController.navigate(Screen.EditProfile.route)
                 },
-                onLogoutClick = { authViewModel.logout() }
+                onLogoutClick = { authViewModel.logout() },
+                createdAt = createdAt,
+                avatarUrl = avatarUrl,
+                avatarLetter = avatarLetter,
+                userPhotosState = profileVm.userPhotosState,
+                likedPhotosState = profileVm.likedPhotosState,
+                userGroupsState = profileVm.userGroupsState,
+                onPhotoClick = { photoId ->
+                    navController.navigate(Screen.PhotoDetail.createRoute(photoId))
+                },
+                onGroupClick = { groupId ->
+                    navController.navigate(Screen.GroupInterior.createRoute(groupId))
+                }
             )
         }
 
@@ -235,6 +371,7 @@ fun EkipNavGraph(
             EditProfileView(
                 isPersian = isPersian,
                 currentProfile = null,
+                snackbarHostState = snackbarHostState,
                 onSave = { _, _, _ -> navController.popBackStack() },
                 onBack = { navController.popBackStack() },
                 onNavigateToChangeAvatar = { navController.navigate(Screen.EditProfile.route) }
@@ -248,6 +385,9 @@ fun EkipNavGraph(
                 onGroupClick = { groupId ->
                     navController.navigate(Screen.GroupInterior.createRoute(groupId))
                 },
+                onPhotoClick = { photoId ->
+                    navController.navigate(Screen.PhotoDetail.createRoute(photoId))
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -257,9 +397,16 @@ fun EkipNavGraph(
             NotificationsView(
                 isPersian = isPersian,
                 onBack = { navController.popBackStack() },
-                onNotificationClick = { relatedId ->
-                    if (relatedId.isNotBlank()) {
-                        navController.navigate(Screen.PhotoDetail.createRoute(relatedId))
+                onNotificationClick = { entityType, entityId ->
+                    if (entityId.isNotBlank()) {
+                        when (entityType) {
+                            "photo", "comment", "version_created" -> {
+                                navController.navigate(Screen.PhotoDetail.createRoute(entityId))
+                            }
+                            "group" -> {
+                                navController.navigate(Screen.GroupInterior.createRoute(entityId))
+                            }
+                        }
                     }
                 }
             )
@@ -285,10 +432,7 @@ fun EkipNavGraph(
             GroupSettingsView(
                 groupId = groupId,
                 isPersian = isPersian,
-                onBack = { navController.popBackStack() },
-                isPrivate = true,
-                currentMembers = 0,
-                onInvite = { /* Invite dialog handled in GroupSettingsScreen */ }
+                onBack = { navController.popBackStack() }
             )
         }
     }

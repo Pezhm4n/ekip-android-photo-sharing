@@ -1,6 +1,7 @@
 package com.ekip.app.navigation
 
 sealed class Screen(val route: String) {
+    data object Onboarding : Screen("onboarding")
     data object Splash : Screen("splash")
     data object Login : Screen("login")
     data object Register : Screen("register")
@@ -21,6 +22,12 @@ sealed class Screen(val route: String) {
         companion object {
             const val ROUTE = "photo/{photoId}"
             fun createRoute(photoId: String) = "photo/$photoId"
+        }
+    }
+    data class PhotoVersions(val photoId: String) : Screen("photo_versions/{photoId}") {
+        companion object {
+            const val ROUTE = "photo_versions/{photoId}"
+            fun createRoute(photoId: String) = "photo_versions/$photoId"
         }
     }
     data object Profile : Screen("profile")
