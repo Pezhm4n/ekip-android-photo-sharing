@@ -97,6 +97,26 @@ fun mapSupabaseException(error: Throwable): EkipError {
     val msg = error.message ?: ""
 
     return when {
+        // ── Rate Limits ───────────────────────────────────────────────
+        msg.contains("rate limit", ignoreCase = true) || msg.contains("rate_limit", ignoreCase = true) ->
+            EkipError.Auth(
+                message = "تعداد درخواست‌های شما بیش از حد مجاز است. لطفاً چند دقیقه دیگر مجدداً تلاش کنید. | Too many requests. Please wait a few minutes and try again."
+            )
+
+        // ── Email Confirmation Required ───────────────────────────────
+        msg.contains("EMAIL_CONFIRMATION_REQUIRED") || msg.contains("Email not confirmed") || 
+            msg.contains("confirm your email") || msg.contains("email_not_confirmed") ->
+            EkipError.Auth(
+                message = "تایید ایمیل در سوبابیس شما فعال است. برای ورود بدون تایید ایمیل، لطفاً به پنل سوبابیس خود (Authentication -> Providers -> Email) بروید و گزینه 'Confirm email' را غیرفعال (خاموش) کنید. | Email confirmation is enabled. Please disable 'Confirm email' in Supabase Dashboard under Authentication -> Providers -> Email to log in directly without verification."
+            )
+
+        // ── Invalid Credentials ───────────────────────────────────────
+        msg.contains("invalid login", ignoreCase = true) || msg.contains("invalid_credentials", ignoreCase = true) || 
+            msg.contains("Invalid login credentials", ignoreCase = true) ->
+            EkipError.Auth(
+                message = "نام کاربری یا رمز عبور اشتباه است. | Incorrect username or password."
+            )
+
         // ── Permission / RLS ──────────────────────────────────────────
         msg.contains("42501") || msg.contains("P0001") ->
             EkipError.Permission(

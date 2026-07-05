@@ -19,6 +19,24 @@ fun Int.toLocalizedString(isPersian: Boolean): String {
     }.joinToString("")
 }
 
+fun String.localize(isPersian: Boolean): String {
+    if (this.equals("General", ignoreCase = true)) {
+        return if (isPersian) "عمومی" else "General"
+    }
+    if (this.equals("Default album for all photos", ignoreCase = true)) {
+        return if (isPersian) "آلبوم پیش‌فرض برای همه عکس‌ها" else "Default album for all photos"
+    }
+    if (this.contains("|")) {
+        val parts = this.split("|")
+        return if (isPersian) {
+            parts.firstOrNull()?.trim() ?: this
+        } else {
+            parts.getOrNull(1)?.trim() ?: parts.first().trim()
+        }
+    }
+    return this
+}
+
 @Composable
 fun rememberSnackbarHostState(): SnackbarHostState {
     return remember { SnackbarHostState() }

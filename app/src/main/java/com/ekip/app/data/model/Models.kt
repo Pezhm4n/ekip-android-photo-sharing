@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 // ─── Profile ─────────────────────────────────────────────────────────────────
 
@@ -14,9 +15,11 @@ data class UserProfile(
     val displayName: String = "",
     val username: String = "",
     val email: String = "",
-    val bio: String = "",
+    val bio: String? = null,
     @SerialName("avatar_url")
     val avatarUrl: String? = null,
+    @SerialName("avatar_letter")
+    val avatarLetter: String? = "",
     @SerialName("avatar_color")
     val avatarColor: Int? = null,
     @SerialName("language_pref")
@@ -37,13 +40,19 @@ data class UserProfile(
 data class Group(
     val id: String = "",
     val name: String = "",
-    val description: String = "",
+    val description: String? = "",
     @SerialName("cover_url")
     val coverUrl: String? = null,
     @SerialName("is_public")
     val isPublic: Boolean = false,
+    @SerialName("group_code")
+    val groupCode: String? = null,
     @SerialName("creator_id")
     val creatorId: String = "",
+    @SerialName("member_count")
+    val memberCount: Int = 1,
+    @SerialName("photo_count")
+    val photoCount: Int = 0,
     @SerialName("created_at")
     val createdAt: String = "",
     @SerialName("updated_at")
@@ -54,13 +63,13 @@ data class Group(
 
 @Serializable
 data class Album(
-    @SerialName("album_id")
+    @SerialName("id")
     val id: String = "",
     @SerialName("group_id")
     val groupId: String = "",
-    @SerialName("album_name")
+    @SerialName("title")
     val title: String = "",
-    val description: String = "",
+    val description: String? = "",
     @SerialName("cover_url")
     val coverUrl: String? = null,
     @SerialName("photo_count")
@@ -96,6 +105,8 @@ data class Photo(
     val visibilityMode: String = "all_members", // "all_members", "select_members", "only_me"
     @SerialName("active_version_id")
     val activeVersionId: String? = null,
+    @SerialName("parent_id")
+    val parentId: String? = null,
     @SerialName("edit_metadata")
     val editMetadata: JsonObject? = null,
     @SerialName("created_at")
@@ -174,7 +185,7 @@ data class GroupMember(
     @SerialName("avatar_url")
     val avatarUrl: String? = null,
     @SerialName("avatar_letter")
-    val avatarLetter: String = "",
+    val avatarLetter: String? = "",
     @SerialName("avatar_color")
     val avatarColor: Int? = null,
     val role: String = "member", // "admin", "creator", or "member"
@@ -267,7 +278,7 @@ sealed class SearchResult {
         val username: String,
         val displayName: String,
         val avatarUrl: String?,
-        val bio: String
+        val bio: String?
     ) : SearchResult()
 }
 

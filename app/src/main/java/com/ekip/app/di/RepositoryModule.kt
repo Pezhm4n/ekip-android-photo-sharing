@@ -26,47 +26,32 @@ object RepositoryModule {
         @ApplicationContext context: Context,
         sessionDataStore: SessionDataStore
     ): AuthRepository {
-        return AuthRepository(context, sessionDataStore)
+        return AuthRepository(sessionDataStore, context)
     }
 
     @Provides @Singleton
-    fun provideGroupRepository(
-        supabaseClient: SupabaseClient,
-        sessionDataStore: SessionDataStore
-    ): GroupRepository {
-        return GroupRepository(supabaseClient, sessionDataStore)
+    fun provideGroupRepository(): GroupRepository {
+        return GroupRepository()
     }
 
     @Provides @Singleton
-    fun provideAlbumRepository(
-        supabaseClient: SupabaseClient,
-        sessionDataStore: SessionDataStore
-    ): AlbumRepository {
-        return AlbumRepository(supabaseClient, sessionDataStore)
+    fun provideAlbumRepository(): AlbumRepository {
+        return AlbumRepository()
     }
 
     @Provides @Singleton
-    fun providePhotoRepository(
-        supabaseClient: SupabaseClient,
-        sessionDataStore: SessionDataStore
-    ): PhotoRepository {
-        return PhotoRepository(supabaseClient, sessionDataStore)
+    fun providePhotoRepository(): PhotoRepository {
+        return PhotoRepository()
     }
 
     @Provides @Singleton
-    fun provideProfileRepository(
-        supabaseClient: SupabaseClient,
-        sessionDataStore: SessionDataStore
-    ): ProfileRepository {
-        return ProfileRepository(supabaseClient, sessionDataStore)
+    fun provideProfileRepository(): ProfileRepository {
+        return ProfileRepository()
     }
 
     @Provides @Singleton
-    fun provideNotificationRepository(
-        supabaseClient: SupabaseClient,
-        sessionDataStore: SessionDataStore
-    ): NotificationRepository {
-        return NotificationRepository(supabaseClient, sessionDataStore)
+    fun provideNotificationRepository(): NotificationRepository {
+        return NotificationRepository()
     }
 
     @Provides @Singleton
