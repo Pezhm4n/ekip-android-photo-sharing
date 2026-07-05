@@ -25,6 +25,6 @@ object TestModule {
         // In a real test, return a mock/stub from MockK or Mockito.
         // For now, this uses the real AuthRepository with isolated SessionDataStore
         // so tests don't interfere with production data.
-        return AuthRepository(sessionDataStore, context)
+        return AuthRepository(sessionDataStore, context, com.ekip.app.data.remote.SupabaseClientProvider.client)
     }
 }

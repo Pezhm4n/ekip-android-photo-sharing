@@ -1,14 +1,6 @@
-# Ekip (اکیپ)
+# 👥 Ekip — Private Group-Based Photo Sharing App
 
-> A private, group-based photo-sharing Android app for small circles of friends and family.
-
-<div align="center">
-  <img src="https://img.shields.io/badge/Android-Jetpack%20Compose-3DDC84?style=flat-square&logo=android" alt="Android" />
-  <img src="https://img.shields.io/badge/Kotlin-2.2.x-7F52FF?style=flat-square&logo=kotlin" alt="Kotlin" />
-  <img src="https://img.shields.io/badge/Supabase-2.6.1-3ECF8E?style=flat-square&logo=supabase" alt="Supabase" />
-  <img src="https://img.shields.io/badge/Min%20SDK-24-FF6D00?style=flat-square" alt="Min SDK" />
-  <img src="https://img.shields.io/badge/License-MIT-brightgreen?style=flat-square" alt="License" />
-</div>
+> A premium, offline-first, group-based photo-sharing Android application engineered for small, trusted circles of friends, family, and teams. Built using modern Android development practices (Kotlin, Jetpack Compose, MVVM) and powered by Supabase.
 
 ---
 
@@ -22,41 +14,54 @@
 
 ---
 
+## 🎨 Figma Designs & Wireframes
 
-## Features
+The visual identity and user flows for **Ekip** were crafted with high attention to detail, adhering strictly to modern Material 3 guidelines and intuitive accessibility standards. You can explore the designs on Figma:
 
-- 🔐 **Private Groups** — Role-based access (Creator / Admin / Member) with granular permissions
-- 📸 **Photo Upload** — Multi-select from gallery, auto-compress (1920px max, JPEG <500KB)
-- 🔒 **Per-Photo Visibility** — All members / Select members / Only me (enforced at DB level)
-- ⚡ **Real-Time Comments** — Powered by Supabase Realtime WebSocket
-- 🖼️ **Photo Versioning** — Fork system: edit without destroying the original
-- 🔗 **Invite Links** — Deep link sharing (`ekip://join/{token}`) with expiration & max uses
-- 🔍 **Explore & Search** — Discover public groups, trigram-powered search
-- 🌙 **Dark Theme** — Full semantic color system with light/dark toggle
-- 🌐 **Bilingual** — English & Persian (RTL) with dynamic switching
-- 📱 **Offline-First** — Room Database cache for groups, albums, and explore data
+- 📱 **Lo-Fi Wireframe:** [PhotoShare App — Lo-fi Wireframe](https://www.figma.com/design/Qkrrns9bA4Wk8s4oyPZCpa/PhotoShare-App-%E2%80%94-Lo-fi-Wireframe?node-id=60-2&m=dev&t=S4T87yxcfFpE8riX-1)
+- ✨ **Hi-Fi Design:** [PhotoShare App — Hi-Fi Mockup](https://www.figma.com/design/Qkrrns9bA4Wk8s4oyPZCpa/PhotoShare-App-%E2%80%94-Lo-fi-Wireframe?node-id=187-65&m=dev&t=S4T87yxcfFpE8riX-1)
 
-## Tech Stack
+---
 
-| Layer | Technology |
-|---|---|
-| UI | Jetpack Compose + Material 3 |
-| Architecture | MVVM + Clean Architecture |
-| Remote | Supabase (Auth, PostgreSQL, Realtime, Storage) |
-| Local Cache | Room Database |
-| Async | Kotlin Coroutines + Flow |
-| DI | Hilt (Dagger) |
-| Push | Firebase Cloud Messaging |
-| Camera | CameraX + ML Kit (QR scanning) |
-| Image Loading | Coil |
-| Serialization | kotlinx.serialization |
+## 🚀 Key Features
 
-## Architecture
+- 👥 **Intimate Group Sharing** – Create or discover groups, structure photo storage into Albums, and control who sees your posts.
+- 🔍 **Explore & Public Discovery** – Seek out and search public groups using an efficient PostgreSQL trigram-powered search.
+- 📸 **Photo Versioning & Forking** – "Fork" photos to make edits or apply creative versions without destroying the original photo asset.
+- ⚡ **Instagram-Style Pinch-to-Zoom** – Interactive and smooth pinch-to-zoom and pan gestures:
+  - **Immersive Focus:** Background turns solid white, top app bar, dots indicators, description, and comment sections gracefully fade away to eliminate visual clutter.
+  - **Smooth Spring-Back:** Instantly and seamlessly snaps back to original size/offset with transition animations when releasing the pinch gesture.
+  - **Scroll Locking:** Automatically locks vertical scroll views when actively zooming.
+- 🌐 **Bilingual & RTL Support** – Full native bilingual implementation supporting both English and Persian (Farsi) with perfect right-to-left layout adjustments.
+- 🌙 **Dynamic Slate Dark Theme** – Eye-friendly dark mode styled with elegant slate tones, spacious margins, and Material 3 components.
+- 🔗 **Invite Links & Deep Linking** – Generate secure, customizable invite links (`ekip://join/{token}`) with adjustable expiration times and usage limits.
+- 📥 **Offline-First Caching** – Powered by a robust SQLite-backed Room Database that caches groups, albums, and explore feeds for seamless offline usage.
+- 🔔 **Notifications Engine** – Keeps users engaged with real-time comments, likes, and invitation notifications both in-app and via push messaging.
+
+---
+
+## 🔒 Crucial Business Rules & Policies
+
+### 1. Public to Private Group Transition
+
+- **The 50-Member Limit:** Private groups in Ekip are strictly limited to a **maximum of 50 members** to maintain an intimate atmosphere.
+- **Auto-Kicking Policy:** If a public group with more than 50 members is converted to private, **only the first 50 members who joined will remain**. All other members are automatically kicked/removed from the group.
+- **Explicit Confirmation Requirement:** Due to the destructive nature of this conversion, the group admin must type the **exact group name** into a confirmation dialog before the system performs the transition.
+
+### 2. Enforced Single-Depth Comments
+
+- To avoid nested thread complexity, a database-level trigger strictly enforces a maximum single-level comments depth.
+
+---
+
+## 🏗️ Architecture
+
+Ekip adopts a clean MVVM (Model-View-ViewModel) architecture paired with repository patterns to decouple UI elements from the remote and local data layers.
 
 ```
 ┌──────────────────────────────────────────┐
 │              UI Layer                     │
-│  Composable Screens  ←→  ViewModels      │
+│  Compose Screens  ←→  ViewModels         │
 ├──────────────────────────────────────────┤
 │           Data Layer                      │
 │  Repository ←→ Supabase (PostgREST)      │
@@ -77,67 +82,72 @@
 └──────────────────────────────────────────┘
 ```
 
-## Database Schema
+---
 
-**12 tables · 15 triggers · 7 RPCs · 30+ RLS policies**
+## 🗄️ Database Schema & Rules (Supabase PostgreSQL)
 
-| Table | Description |
-|---|---|
-| `profiles` | Extended user profiles (avatar, bio, lang, FCM token) |
-| `groups` | Group metadata (name, description, visibility) |
-| `group_members` | Members with roles, permissions, and approval status |
-| `group_invites` | Invite links with token, max uses, expiry |
-| `albums` | Photo albums (default album auto-created per group) |
-| `photos` | Core photo records (visibility, GPS metadata, versioning) |
-| `photo_visibility` | Per-user visibility settings for select_members mode |
-| `photo_tags` | Tagged user records |
-| `likes` | Photo likes |
-| `comments` | Photo comments (1-level depth enforced by trigger) |
-| `notifications` | In-app + push notification records |
+The backend is backed by **12 tables, 15 database triggers, 7 Remote Procedure Calls (RPCs), and over 30 Row-Level Security (RLS) policies** to maintain absolute isolation and privacy.
 
-**Views:** `v_album_with_cover`, `v_explore_groups`, `v_photo_feed`, `v_group_members_with_profiles`
+### Tables & Enums
 
-**RPC Functions:** `transfer_group_ownership`, `join_via_invite`, `handle_join_request`, `set_active_version`, `mark_notifications_read`, `change_username`, `generate_invite_link`
+| Table              | Description                                                                                                                                                                                                   |
+| :----------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `profiles`         | User profiles mapping authentication IDs to usernames, display names, avatar URLs, system language preference, and FCM tokens.                                                                                |
+| `groups`           | Metadata about each group, including owner, description, visibility (`public` or `private`), and custom cover asset path.                                                                                     |
+| `group_members`    | Joins users and groups with assigned roles (`owner`, `admin`, `member`) and statuses (`approved`, `pending`). Tracks individual member capabilities (`can_invite`, `can_create_albums`, `can_delete_others`). |
+| `group_invites`    | Keeps track of generated invitation links containing random tokens, expirations, usage limits, and remaining uses.                                                                                            |
+| `albums`           | Albums inside a group (a "General" album is automatically created per group via a database trigger).                                                                                                          |
+| `photos`           | Central photo records containing visibility scopes, description, version sequence, dimensions, location metadata, and parent photo links (for version forks).                                                 |
+| `photo_visibility` | Granular per-user visibility configuration settings when a photo is shared in `select_members` mode.                                                                                                          |
+| `photo_tags`       | References of tagged users inside posted photos.                                                                                                                                                              |
+| `likes`            | Handles simple positive reactions on photos.                                                                                                                                                                  |
+| `comments`         | Threaded text comments.                                                                                                                                                                                       |
+| `notifications`    | Audit trail of in-app and push notification metadata.                                                                                                                                                         |
 
-See `docs/sql/` for the complete schema.
+### Database Views
 
-## Setup
+- `v_album_with_cover`: Joins albums with their cover images.
+- `v_explore_groups`: Fast summary for finding public groups.
+- `v_photo_feed`: Aggregates active posts with author profile details, likes, and comments for home feed consumption.
+- `v_group_members_with_profiles`: Combined metadata of members mapping their group roles directly to profiles.
 
-### Prerequisites
+### Remote Procedure Calls (RPCs)
 
-- Android Studio Hedgehog (2023.1.1) or newer
-- JDK 17+
-- A free [Supabase](https://supabase.com) account
+- `transfer_group_ownership`: Secures safe transfer of group ownership.
+- `join_via_invite`: Validates invite tokens, decrements usage counts, and registers the user.
+- `handle_join_request`: Direct handler for approving/declining pending member requests.
+- `set_active_version`: Activates a specific version/fork of a photo as the primary visible image.
+- `mark_notifications_read`: Bulk marks all recipient notifications as read.
+- `change_username`: Safely updates usernames under unique-constraint logic.
+- `generate_invite_link`: Generates a high-entropy random token for deep-linking.
 
-### 1. Clone
+---
 
-```bash
-git clone https://github.com/YOUR_USERNAME/ekip-app.git
-cd ekip-app
-```
+## ⚙️ Detailed Supabase Setup Instructions
 
-### 2. Generate Gradle Wrapper (first time only)
+Follow these exact steps to instantiate your Supabase backend perfectly aligned with the Ekip app code:
 
-If `gradlew` is not present, generate it:
+### 1. Create a Supabase Project
 
-```bash
-gradle wrapper --gradle-version 8.12
-```
+1. Head over to [supabase.com](https://supabase.com) and create a free project.
+2. Note your **Project URL** and **Anon API Key** from Settings → API.
 
-Or open the project in Android Studio — it will generate the wrapper automatically.
+### 2. Import Database Scripts in Sequence
 
-### 3. Set Up Supabase
+Open the **SQL Editor** in your Supabase Dashboard and execute the SQL migration scripts located in `/docs/sql/` strictly in the following order:
 
-1. Create a **free** project at [supabase.com](https://supabase.com)
-2. In the SQL Editor, run the migration files in `docs/sql/` **in order** (01 → 05):
-   - `01_schema_tables.sql` — Tables, enums, indexes
-   - `02_triggers.sql` — Business logic triggers
-   - `03_rpc_functions.sql` — Callable RPC functions
-   - `04_views.sql` — Helper views
-   - `05_rls_policies.sql` — Row-Level Security policies
-3. Then run this additional SQL:
+1.  **`01_schema_tables.sql`** – Initializes enums, schemas, and base tables.
+2.  **`02_triggers.sql`** – Installs database-level automation (e.g., auto-creating "General" albums on group creation, trigger-enforced comment depth limits, profile generation on auth signup).
+3.  **`03_rpc_functions.sql`** – Defines backend remote functions for high-integrity operations (ownership transfers, invite joins, and notifications).
+4.  **`04_views.sql`** – Creates optimized views for feed compilation.
+5.  **`05_rls_policies.sql`** – Locks down the database tables under strict Row-Level Security policies.
+
+### 3. Run Dynamic Views & Count SQL
+
+Run the following helper functions and dynamic views in the SQL editor:
 
 ```sql
+-- Join Group Members with Profiles view
 CREATE OR REPLACE VIEW public.v_group_members_with_profiles AS
 SELECT
     gm.group_id, gm.user_id, gm.role, gm.status,
@@ -147,6 +157,7 @@ SELECT
 FROM public.group_members gm
 JOIN public.profiles p ON p.id = gm.user_id;
 
+-- Get Unread Notifications helper RPC
 CREATE OR REPLACE FUNCTION public.get_unread_notification_count(p_user_id uuid)
 RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
@@ -155,68 +166,83 @@ AS $$
 $$;
 ```
 
-4. Create three Storage buckets:
-   - `photos` — **Private**
-   - `avatars` — **Public**
-   - `covers` — **Public**
-5. Enable **Realtime** on `notifications` and `comments` tables
-6. Enable **Email Auth** in Authentication → Providers
+### 4. Set Up Storage Buckets
 
-### 4. Configure Keys
+In the Supabase Dashboard, navigate to **Storage** and create three separate buckets:
 
-Copy the example file and fill in your Supabase project values:
+1.  **`photos`** — Set this bucket to **Private** (stores main post files securely).
+2.  **`avatars`** — Set this bucket to **Public** (stores user avatars).
+3.  **`covers`** — Set this bucket to **Public** (stores group banner covers).
+
+### 5. Enable Realtime Replication
+
+To receive dynamic, real-time feed comments, likes, and notifications, navigate to **Database** → **Replication** in the Supabase Sidebar and enable the **realtime** publication for:
+
+- `comments`
+- `likes`
+- `notifications`
+
+### 6. Configure Authentication
+
+Go to **Authentication** → **Providers** and ensure **Email** is toggled on. You can customize your signup/login options here.
+
+---
+
+## 💻 Local Setup & Key Configuration
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Pezhm4n/Ekip.git
+cd Ekip
+```
+
+### 2. Configure Local Keys
+
+Copy the example properties file:
 
 ```bash
 cp local.properties.example local.properties
 ```
 
-Then edit `local.properties`:
+Edit the newly created `local.properties` file and supply your Supabase credentials:
 
 ```properties
 SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_ANON_KEY=your-supabase-anon-key-here
 ```
 
-> ⚠️ `local.properties` is `.gitignore`d — your keys are never committed.
-> See `local.properties.example` for the required variables.
+> Note: `local.properties` is marked in `.gitignore` to prevent committing sensitive keys to public version control.
 
-### 5. Run
+### 3. Build & Compile
 
-Open in Android Studio → sync Gradle → Run on device (API 24+).
+Open the root directory in Android Studio (Hedgehog or newer is recommended with JDK 17). Sync Gradle and compile:
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-## Core User Flow
+---
 
-1. **Sign up** with email + password
-2. **Create a group** — a "General" album is auto-created
-3. **Upload photos** — select from gallery, set visibility
-4. **Like & comment** — real-time updates via Supabase Realtime
-5. **Invite friends** — share the invite link so they can join
+## 🛠️ Technology Stack
 
-## Project Status
+| Layer                   | Technologies                                                                |
+| :---------------------- | :-------------------------------------------------------------------------- |
+| **Framework & UI**      | Jetpack Compose, Material Design 3, RTL Layout Adapters                     |
+| **Architecture**        | MVVM, Clean Architecture, Repository Pattern, Dependency Injection (Hilt)   |
+| **Database (Remote)**   | Supabase (PostgreSQL, Row-Level Security, Realtime Channels, Storage, Auth) |
+| **Database (Local)**    | Room Database (SQLite Engine)                                               |
+| **Async & Concurrency** | Kotlin Coroutines, StateFlow, SharedFlow, Lifecycle-aware Collection        |
+| **Libraries**           | Coil (Image Loading), CameraX (Photo Capturing), kotlinx.serialization      |
 
-| Category | Status |
-|---|---|
-| Database schema + RLS policies | ✅ Complete |
-| Authentication (Email/Password) | ✅ Complete |
-| Groups + Albums + Photo upload | ✅ Complete |
-| Likes + Comments + Realtime | ✅ Complete |
-| Photo versioning (Fork system) | ✅ Complete |
-| Invite link deep linking | ✅ Complete |
-| FCM Push Notifications | ✅ Configured (graceful degradation) |
-| Dark theme & Bilingual (EN/FA) | ✅ Complete |
-| Map view for geo-tagged photos | 🔄 Planned |
-| CI/CD pipeline | 🔄 Planned |
+---
 
-## Why Ekip?
+## 👨‍💻 Author
 
-**Ekip** (pronounced *e-keep*, from French *équipe* — team/crew) is built for **intimate sharing** — small circles of friends, family, or teammates who want a private space for their photos without social media noise.
+Created and maintained by **Pezhman** ([Pezhm4n](https://github.com/Pezhm4n)).
 
-Unlike mainstream platforms where photos are broadcast to a wide audience, Ekip keeps your memories **within your trusted circle**.
+---
 
-## License
+## 📄 License
 
-MIT
+This project is licensed under the MIT License - see the LICENSE file for details.

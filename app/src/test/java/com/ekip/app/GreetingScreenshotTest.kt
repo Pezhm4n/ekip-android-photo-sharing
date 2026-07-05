@@ -2,6 +2,7 @@ package com.ekip.app
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import com.ekip.app.ui.screens.OnboardingView
 import com.ekip.app.ui.theme.EkipTheme
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -23,7 +24,7 @@ class GreetingScreenshotTest {
   fun greeting_screenshot() {
     composeTestRule.setContent {
       EkipTheme {
-        EkipApp(isPersian = false, onToggleLanguage = {})
+        OnboardingView(isPersian = false, onContinue = {})
       }
     }
 
